@@ -8,13 +8,18 @@ import { routes } from '../../app.routes';
 import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { ORDERS_URL } from './order-api';
 import { ORDER_ID, order } from './order-testing';
+import { ORDER_REFRESH, OrderRefresh } from './order-page';
 
 describe('OrderPage', () => {
   let http: HttpTestingController;
+  // Slow unless a test says otherwise, so the other tests see only their own requests.
+  let refresh: { -readonly [key in keyof OrderRefresh]: OrderRefresh[key] };
 
   beforeEach(() => {
+    refresh = { everyMs: 60_000, tries: 3 };
     TestBed.configureTestingModule({
       providers: [
+        { provide: ORDER_REFRESH, useFactory: () => refresh },
         provideRouter(routes, withComponentInputBinding()),
         { provide: TitleStrategy, useClass: StoreTitleStrategy },
         provideHttpClient(),
@@ -127,6 +132,62 @@ describe('OrderPage', () => {
     expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
       'Your payment is being confirmed',
     );
+  });
+
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const check = () =>
+    vi.waitFor(() => http.expectOne({ method: 'GET', url: `${ORDERS_URL}/${ORDER_ID}` }));
+
+  it('follows a pending payment by itself until it ends, then stops', async () => {
+    refresh.everyMs = 1;
+    const pending = order({
+      status: 'payment_pending',
+      payment: { status: 'unknown', reason: 'processor_timeout' },
+    });
+    const harness = await open(pending);
+    expect(text(harness.routeNativeElement)).toContain('This page updates by itself');
+
+    (await check()).flush(pending);
+    (await check()).flush(order());
+    await harness.fixture.whenStable();
+
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
+      'Thank you: your order is paid',
+    );
+    expect(harness.routeNativeElement!.querySelector('section')!.getAttribute('aria-live')).toBe(
+      'polite',
+    );
+    expect(text(harness.routeNativeElement)).not.toContain('updates by itself');
+    await pause();
+    http.expectNone(`${ORDERS_URL}/${ORDER_ID}`);
+  });
+
+  it('keeps the order on the page when a check fails, and gives up after a while', async () => {
+    refresh.everyMs = 1;
+    refresh.tries = 2;
+    const awaiting = order({ status: 'awaiting_payment', payment: null });
+    const harness = await open(awaiting);
+
+    (await check()).error(new ProgressEvent('error'));
+    (await check()).flush(awaiting);
+    await harness.fixture.whenStable();
+    await pause();
+
+    http.expectNone(`${ORDERS_URL}/${ORDER_ID}`);
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
+      'Your order is placed, but not paid yet',
+    );
+    expect(text(harness.routeNativeElement)).not.toContain('updates by itself');
+    expect(harness.routeNativeElement!.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('never follows an order whose payment has ended', async () => {
+    refresh.everyMs = 1;
+    const harness = await open(order());
+    await pause();
+
+    http.expectNone(`${ORDERS_URL}/${ORDER_ID}`);
+    expect(text(harness.routeNativeElement)).not.toContain('updates by itself');
   });
 
   it('says when there is no such order', async () => {

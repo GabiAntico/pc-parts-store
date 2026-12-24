@@ -3,8 +3,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DOCUMENT,
   effect,
   inject,
+  InjectionToken,
   input,
   signal,
 } from '@angular/core';
@@ -12,7 +14,20 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '../../shared/money';
 import { pageTitle } from '../../shared/store-title-strategy';
-import { Order, ORDERS_URL, placeOrderRequest } from './order-api';
+import { Order, ORDERS_URL, OrderStatus, placeOrderRequest } from './order-api';
+
+/** How the page follows an order that waits for its payment: every few seconds, for up to ten minutes. */
+export interface OrderRefresh {
+  readonly everyMs: number;
+  readonly tries: number;
+}
+
+export const ORDER_REFRESH = new InjectionToken<OrderRefresh>('ORDER_REFRESH', {
+  factory: () => ({ everyMs: 5_000, tries: 120 }),
+});
+
+/** The statuses the store changes by itself, when the orchestrator answers (D-021). */
+const WAITING: ReadonlySet<OrderStatus> = new Set(['awaiting_payment', 'payment_pending']);
 
 const button =
   'inline-block rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
@@ -32,6 +47,7 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
       <section
         aria-labelledby="status-heading"
         class="mt-1 max-w-2xl"
+        aria-live="polite"
         [attr.aria-busy]="retrying()"
       >
         @switch (current.status) {
@@ -115,6 +131,11 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
               This order was refunded
             </h1>
           }
+        }
+        @if (following()) {
+          <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+            This page updates by itself when the payment ends.
+          </p>
         }
         @if (retryFailed()) {
           <p role="alert" class="mt-3 text-sm font-medium text-red-700 dark:text-red-400">
@@ -221,6 +242,8 @@ export class OrderPage {
 
   private readonly http = inject(HttpClient);
   private readonly title = inject(Title);
+  private readonly document = inject(DOCUMENT);
+  private readonly refresh = inject(ORDER_REFRESH);
 
   protected readonly button = button;
   protected readonly secondary = secondary;
@@ -237,6 +260,19 @@ export class OrderPage {
 
   protected readonly retrying = signal(false);
   protected readonly retryFailed = signal(false);
+
+  /** How many times the page has checked the order by itself since it last changed hands. */
+  private readonly checks = signal(0);
+  /** Bumped by a retry, so an older check that answers after it is dropped. */
+  private generation = 0;
+
+  /** Whether the page is following the order by itself: it waits for its payment, and the page has not given up. */
+  protected readonly following = computed(
+    () =>
+      this.order.hasValue() &&
+      WAITING.has(this.order.value().status) &&
+      this.checks() < this.refresh.tries,
+  );
 
   protected readonly failureReason = computed(() => {
     const payment = this.order.hasValue() ? this.order.value().payment : null;
@@ -257,12 +293,40 @@ export class OrderPage {
   });
 
   constructor() {
+    // One check at a time: the next is scheduled once the last one answered.
+    effect((onCleanup) => {
+      this.checks();
+      if (!this.following() || this.retrying()) {
+        return;
+      }
+      const timer = setTimeout(() => this.check(), this.refresh.everyMs);
+      onCleanup(() => clearTimeout(timer));
+    });
     effect(() => {
       if (this.order.hasValue()) {
         this.title.setTitle(pageTitle(`Order ${this.order.value().number}`));
       } else if (this.notFound()) {
         this.title.setTitle(pageTitle('Order not found'));
       }
+    });
+  }
+
+  /** Reads the order again; a check that fails changes nothing on the page, and the next one tries again. */
+  private check(): void {
+    const counted = () => this.checks.update((count) => count + 1);
+    if (this.document.visibilityState === 'hidden') {
+      counted(); // Nobody is looking: no request, but the time still counts.
+      return;
+    }
+    const generation = this.generation;
+    this.http.get<Order>(`${ORDERS_URL}/${encodeURIComponent(this.id())}`).subscribe({
+      next: (order) => {
+        if (generation === this.generation) {
+          this.order.set(order);
+        }
+        counted();
+      },
+      error: counted,
     });
   }
 
@@ -276,8 +340,10 @@ export class OrderPage {
     if (!current || !request || this.retrying()) {
       return;
     }
+    this.generation++;
     this.retrying.set(true);
     this.retryFailed.set(false);
+    this.checks.set(0);
     this.http.put<Order>(`${ORDERS_URL}/${current.id}`, request).subscribe({
       next: (order) => {
         this.order.set(order);
