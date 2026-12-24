@@ -70,6 +70,6 @@ This store sells computer components and takes its payments through the [payment
 
 ## Back office
 
-- Only signed-in admins see it.
+- **Only the signed-in admin sees it.** There is one admin, set in the backend's environment; without a password the back office is off. The session ends after an hour without use, or when the store restarts. After 5 failed sign-ins in 5 minutes, an address waits until they end (D-022).
 - The order list, newest first, filtered by status.
 - From an order: **ship** (captures the payment), **cancel** (voids it), **refund** part or all of a shipped order. Each action is idempotent: sending it twice does it once.
