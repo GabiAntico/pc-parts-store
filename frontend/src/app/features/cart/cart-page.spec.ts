@@ -88,6 +88,7 @@ describe('CartPage', () => {
     expect(text(view.querySelector('[data-testid="cart-total"]'))).toBe('$ 1.889.997,00');
     expect(text(view.querySelector('aside'))).toContain('3 items');
     expect(text(view.querySelector('aside'))).not.toContain('cannot be bought');
+    expect(text(view.querySelector('aside a[href="/checkout"]'))).toBe('Check out');
   });
 
   it('asks again when a quantity changes, offering no more than the stock', async () => {
@@ -167,6 +168,7 @@ describe('CartPage', () => {
     expect(text(view.querySelector('aside [role="status"]'))).toContain(
       'Some products cannot be bought as they are',
     );
+    expect(view.querySelector('a[href="/checkout"]')).toBeNull();
   });
 
   it('offers to empty a cart the backend refuses', async () => {

@@ -151,6 +151,12 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
             <p class="mt-4 text-sm font-medium text-amber-700 dark:text-amber-400" role="status">
               Some products cannot be bought as they are: check the lines marked above.
             </p>
+          } @else {
+            <a
+              routerLink="/checkout"
+              class="mt-6 block rounded-md bg-brand-600 px-4 py-2.5 text-center font-medium text-white hover:bg-brand-700"
+              >Check out</a
+            >
           }
         </aside>
       </div>

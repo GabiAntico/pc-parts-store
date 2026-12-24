@@ -1,0 +1,141 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { StoreTitleStrategy } from '../../shared/store-title-strategy';
+import { ORDERS_URL } from './order-api';
+import { ORDER_ID, order } from './order-testing';
+
+describe('OrderPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        { provide: TitleStrategy, useClass: StoreTitleStrategy },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const text = (element: Element | null | undefined) =>
+    (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  async function open(body: object | null, error?: { status: number; statusText: string }) {
+    const harness = await RouterTestingHarness.create(`/orders/${ORDER_ID}`);
+    TestBed.tick();
+    http.expectOne(`${ORDERS_URL}/${ORDER_ID}`).flush(body, error);
+    await harness.fixture.whenStable();
+    return harness;
+  }
+
+  it('shows a paid order: its number, products, total and address', async () => {
+    const harness = await open(order());
+    const page = text(harness.routeNativeElement);
+
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
+      'Thank you: your order is paid',
+    );
+    expect(page).toContain('Order PCPS-001042');
+    expect(page).toMatch(/2 × \$\s899\.999,00/);
+    expect(
+      text(harness.routeNativeElement!.querySelector('[data-testid="order-total"]')),
+    ).toContain('1.799.998');
+    expect(text(harness.routeNativeElement!.querySelector('address'))).toBe(
+      'Ada Lovelace Av. Colón 1234 Piso 3 X5000ABC Córdoba Córdoba',
+    );
+    expect(page).toContain('Test card Approved');
+    expect(TestBed.inject(Title).getTitle()).toBe('Order PCPS-001042 · PC Parts Store');
+  });
+
+  it('says why a payment was declined and offers another card, with the order’s details', async () => {
+    const failed = order({
+      status: 'payment_failed',
+      payment: { status: 'declined', reason: 'insufficient_funds' },
+    });
+    const harness = await open(failed);
+
+    expect(text(harness.routeNativeElement)).toContain(
+      'The card was declined: not enough funds. Nothing was charged.',
+    );
+    const another =
+      harness.routeNativeElement!.querySelector<HTMLAnchorElement>('a[href="/checkout"]');
+    expect(text(another)).toBe('Try another card');
+  });
+
+  it('says a refused payment charged nothing', async () => {
+    const harness = await open(
+      order({
+        status: 'payment_failed',
+        payment: { status: 'refused', reason: 'orchestrator_400' },
+      }),
+    );
+
+    expect(text(harness.routeNativeElement)).toContain(
+      'The payment service could not process it. Nothing was charged.',
+    );
+  });
+
+  it('tries an unanswered payment again with the order as it was placed', async () => {
+    const harness = await open(order({ status: 'awaiting_payment', payment: null }));
+    const button = harness.routeNativeElement!.querySelector<HTMLButtonElement>('section button')!;
+    expect(text(button)).toBe('Try the payment again');
+
+    button.click();
+    await harness.fixture.whenStable();
+
+    const request = http.expectOne(`${ORDERS_URL}/${ORDER_ID}`);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({
+      customer: { name: 'Ada Lovelace', email: 'ada@example.com' },
+      shippingAddress: order().shippingAddress,
+      lines: [{ product: 'amd-ryzen-7-9800x3d', quantity: 2 }],
+      testCard: 'approved',
+    });
+    request.flush(order());
+    await harness.fixture.whenStable();
+
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
+      'Thank you: your order is paid',
+    );
+  });
+
+  it('checks a pending payment again, and says so when the store cannot be reached', async () => {
+    const harness = await open(
+      order({
+        status: 'payment_pending',
+        payment: { status: 'unknown', reason: 'processor_timeout' },
+      }),
+    );
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('section button')!.click();
+    await harness.fixture.whenStable();
+
+    http.expectOne(`${ORDERS_URL}/${ORDER_ID}`).error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+
+    expect(text(harness.routeNativeElement!.querySelector('[role="alert"]'))).toContain(
+      'could not be reached',
+    );
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
+      'Your payment is being confirmed',
+    );
+  });
+
+  it('says when there is no such order', async () => {
+    const harness = await open(
+      { code: 'order.not_found' },
+      { status: 404, statusText: 'Not Found' },
+    );
+
+    expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe('Order not found');
+    expect(TestBed.inject(Title).getTitle()).toBe('Order not found · PC Parts Store');
+  });
+});

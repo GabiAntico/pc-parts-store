@@ -248,3 +248,17 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Calling the orchestrator inside the order's transaction:** a timeout would hold a connection and the stock's row locks for up to 30 seconds.
   - **A new payment for each attempt of one order:** each attempt would need its own key, and an unknown payment could be followed by a second charge.
   - **A separate access token returned when the order is placed:** the browser would have to keep it next to the id, which it already keeps, and it would be no harder to guess than 122 random bits.
+
+## D-020 — The checkout and order pages
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **The checkout page chooses the order's id when it opens** (`crypto.randomUUID()`), and keeps it for every try from that page. A retry after "the store could not be reached" is the same order, never a second charge (D-019). Opening the page again, as "Try another card" does, chooses a new one.
+  - **The cart is emptied once the order is placed**, unless its payment failed. A failed payment leaves the cart as it was, so the customer can try another card. "Try another card" passes the failed order in the navigation's state, and the checkout fills in its customer and address from it, never from storage.
+  - **The order page can send the order again.** For an order awaiting its payment, or with an unknown one, it rebuilds the request from the order (its lines, customer, address and test card) and sends the same `PUT`. The store then asks the orchestrator again with the same key. Until PR 8's webhooks and job, that is how a customer finds out how an unknown payment ended.
+  - **The address of an order is its key** (D-019), so no page sends it to another as a referrer. nginx answers with `Referrer-Policy: no-referrer`, and `index.html` says so too, for hosts without this nginx, such as a static site.
+  - **Reactive forms**, validated as the backend validates: a postal code is four digits or a CPA, and the province is one of the 24 jurisdictions. A submit with errors marks every field, says what each needs, and moves the focus to the first one. An answer the store refused moves the focus to its message.
+- **Rejected alternatives:**
+  - **An id chosen when "Place order" is pressed:** a retry after a lost answer would be a new order and a second charge.
+  - **Emptying the cart before the answer:** a failed payment would leave the customer with nothing to try again with.
+  - **Keeping the customer's details in `localStorage` for next time:** personal data kept on a shared computer, for a store with no accounts.
