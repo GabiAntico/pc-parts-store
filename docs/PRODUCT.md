@@ -35,7 +35,7 @@ This store sells computer components and takes its payments through the [payment
 
 ## Cart and checkout
 
-1. The cart holds products and quantities; it never holds more units than are in stock.
+1. The cart holds products and quantities: 1 to 10 units of each, up to 50 products. It lives in the browser, with no account, and **the backend prices it**: the catalog's current price and stock decide every line. A line beyond the stock, out of stock or no longer sold is marked and left out of the total, and checkout needs every line available.
 2. **Checkout creates the order** with the customer's name, email and shipping address, and **reserves its stock**.
 3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards; there are no card fields.
 4. The store **asks the orchestrator to authorize the payment**, with the order as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.

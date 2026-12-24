@@ -2,6 +2,7 @@ package io.github.gabiantico.pcpartsstore.catalog.application;
 
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,4 +18,7 @@ public interface CatalogRepository {
     ProductPage products(Optional<Category> category, ProductSort sort, int page, int size);
 
     Optional<Product> product(String slug);
+
+    /** The products with these slugs; a slug with no product is left out. */
+    List<Product> products(Collection<String> slugs);
 }

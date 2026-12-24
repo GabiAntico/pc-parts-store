@@ -2,8 +2,11 @@ package io.github.gabiantico.pcpartsstore.catalog.application;
 
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,11 @@ public class CatalogService {
         var category = Optional.ofNullable(categorySlug)
                 .map(slug -> repository.category(slug).orElseThrow(() -> new CategoryNotFoundException(slug)));
         return repository.products(category, sort, page, size);
+    }
+
+    /** The products with these slugs, by slug; a slug with no product is left out. */
+    public Map<String, Product> productsBySlug(Collection<String> slugs) {
+        return repository.products(slugs).stream().collect(Collectors.toMap(Product::slug, product -> product));
     }
 
     /** @throws ProductNotFoundException when the product does not exist */

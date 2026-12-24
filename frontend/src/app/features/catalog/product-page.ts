@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input } f
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '../../shared/money';
+import { Cart, MAX_QUANTITY } from '../cart/cart';
 import { pageTitle } from '../../shared/store-title-strategy';
 import { Product } from './catalog-api';
 import { StockBadge } from './stock-badge';
@@ -59,6 +60,27 @@ import { StockBadge } from './stock-badge';
             Argentine pesos, taxes included
           </p>
           <div class="mt-4"><app-stock-badge [stock]="item.stock" /></div>
+          @if (item.stock > 0) {
+            @let canAdd = inCart() < limit(item);
+            <button
+              type="button"
+              class="mt-6 w-full rounded-md bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400"
+              [disabled]="!canAdd"
+              (click)="addToCart()"
+            >
+              Add to cart
+            </button>
+            <p role="status" class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+              @if (inCart() > 0) {
+                {{ inCartMessage(item) }}
+                <a
+                  routerLink="/cart"
+                  class="font-medium text-brand-700 hover:underline dark:text-brand-400"
+                  >View cart</a
+                >
+              }
+            </p>
+          }
         </aside>
       </article>
     } @else if (notFound()) {
@@ -96,6 +118,10 @@ export class ProductPage {
   readonly slug = input.required<string>();
 
   private readonly title = inject(Title);
+  private readonly cart = inject(Cart);
+
+  /** How many units of this product the cart holds. */
+  protected readonly inCart = computed(() => this.cart.quantity(this.slug()));
 
   protected readonly product = httpResource<Product>(
     () => `/api/v1/products/${encodeURIComponent(this.slug())}`,
@@ -104,6 +130,23 @@ export class ProductPage {
   protected readonly notFound = computed(
     () => (this.product.error() as { status?: number } | undefined)?.status === 404,
   );
+
+  /** At most 10 units, and never more than the stock. */
+  protected limit(product: Product): number {
+    return Math.min(MAX_QUANTITY, product.stock);
+  }
+
+  protected inCartMessage(product: Product): string {
+    const units = this.inCart();
+    if (units > product.stock) {
+      return `${units} in your cart, more than the ${product.stock} left.`;
+    }
+    return `${units} in your cart${units === this.limit(product) ? ', the most you can buy' : ''}.`;
+  }
+
+  protected addToCart(): void {
+    this.cart.add(this.slug());
+  }
 
   constructor() {
     effect(() => {

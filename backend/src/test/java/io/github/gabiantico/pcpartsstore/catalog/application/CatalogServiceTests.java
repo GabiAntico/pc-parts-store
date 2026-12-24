@@ -9,6 +9,7 @@ import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
 import io.github.gabiantico.pcpartsstore.shared.application.NotFoundException;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,6 +77,13 @@ class CatalogServiceTests {
         assertThat(new ProductPage(List.of(), 0, 12, 0).totalPages()).isZero();
     }
 
+    @Test
+    void finds_products_by_slug_and_leaves_out_the_unknown_ones() {
+        assertThat(catalog.productsBySlug(List.of(RYZEN.slug(), "toaster")))
+                .containsOnlyKeys(RYZEN.slug())
+                .containsEntry(RYZEN.slug(), RYZEN);
+    }
+
     private static final class FakeCatalog implements CatalogRepository {
 
         private Optional<Category> lastCategory;
@@ -99,6 +107,11 @@ class CatalogServiceTests {
         @Override
         public Optional<Product> product(String slug) {
             return Optional.of(RYZEN).filter(product -> product.slug().equals(slug));
+        }
+
+        @Override
+        public List<Product> products(Collection<String> slugs) {
+            return slugs.contains(RYZEN.slug()) ? List.of(RYZEN) : List.of();
         }
     }
 }

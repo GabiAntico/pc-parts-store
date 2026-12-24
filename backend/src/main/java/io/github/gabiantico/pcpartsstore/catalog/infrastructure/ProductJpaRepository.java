@@ -1,5 +1,7 @@
 package io.github.gabiantico.pcpartsstore.catalog.infrastructure;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -19,4 +21,7 @@ interface ProductJpaRepository extends JpaRepository<ProductEntity, UUID> {
 
     @EntityGraph(attributePaths = "category")
     Optional<ProductEntity> findBySlug(String slug);
+
+    @EntityGraph(attributePaths = "category")
+    List<ProductEntity> findBySlugIn(Collection<String> slugs);
 }

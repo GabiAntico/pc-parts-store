@@ -202,3 +202,23 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Numeric IDs in addresses:** they leak the catalog's size and mean nothing to a person.
   - **A data loader in Java:** it would run on every start and need its own guard against loading twice. A migration runs once, and Flyway records it.
   - **Offset-free (keyset) paging:** the catalog is small, and numbered pages are what a store shows.
+
+## D-018 — The cart lives in the browser; the backend prices it
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **The cart is kept in the browser's `localStorage`**, as product slugs and quantities only, and never as prices. There are no accounts (docs/PRODUCT.md), so a server-side cart would need an anonymous session and a table that nobody comes back to. The browser's copy survives reloads and stays in step across tabs through the `storage` event. Anything in storage that is not a valid cart line is dropped when read.
+  - **`POST /api/v1/cart/quote` prices a cart** with the catalog's current prices and stock. It is read-only and keeps nothing. Each line comes back with its status:
+    - `available`;
+    - `not_enough_stock`, with the stock, so the page can say how many are left;
+    - `out_of_stock`;
+    - `not_found`, for a slug that is no longer sold.
+
+    The total adds up only the available lines, and `ready` is true when every line is available. The browser never computes a price, and the checkout (PR 7) prices the order again in the same way when it creates it. A quote only informs, it never reserves stock.
+  - **Limits**, on both sides: 1 to 10 units of a product and 50 lines at most. Two lines for the same product are a `400` with `cart.duplicate_product`, a store rule mapped from `InvalidRequestException`, the `400` counterpart of `NotFoundException`.
+  - **`Money` gained `plus` and `times`,** with overflow checks (`Math.addExact`, `Math.multiplyExact`). Adding two currencies is an error. Prices are in ARS (`Store.CURRENCY`), so an empty cart costs ARS 0.
+  - **The cart page keeps the last quote on screen** while the next one loads (a `linkedSignal` over the `httpResource`), and dims it, so changing a quantity does not blank the page.
+- **Rejected alternatives:**
+  - **A cart table keyed by an anonymous cookie:** more state, more endpoints and rows to clean up, for a demo with no accounts.
+  - **Trusting the prices kept in the browser:** a visitor could edit them, and a price change would go unnoticed until checkout.
+  - **A `GET` with the lines in the query string:** the body of a cart has no natural URL form, and a `POST` without side effects is the usual shape for a calculation.

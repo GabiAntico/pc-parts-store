@@ -18,4 +18,24 @@ public record Money(long amount, String currency) {
             throw new IllegalArgumentException("A currency is three capital letters (ISO 4217): " + currency);
         }
     }
+
+    public static Money zero(String currency) {
+        return new Money(0, currency);
+    }
+
+    /** @throws IllegalArgumentException when the currencies differ: pesos and dollars never add up */
+    public Money plus(Money other) {
+        if (!currency.equals(other.currency)) {
+            throw new IllegalArgumentException("Cannot add " + other.currency + " to " + currency);
+        }
+        return new Money(Math.addExact(amount, other.amount), currency);
+    }
+
+    /** The price of {@code quantity} units. */
+    public Money times(int quantity) {
+        if (quantity < 0) {
+            throw new IllegalArgumentException("A quantity cannot be negative: " + quantity);
+        }
+        return new Money(Math.multiplyExact(amount, quantity), currency);
+    }
 }
