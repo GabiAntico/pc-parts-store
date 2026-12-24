@@ -32,6 +32,11 @@ public final class OrderActionException extends ConflictException {
                 "order.payment_rejected", "The payment service does not allow it (" + reason + ").");
     }
 
+    static OrderActionException nothingToRelease() {
+        return new OrderActionException(
+                "order.nothing_to_release", "No payment holds money that this order does not account for.");
+    }
+
     static OrderActionException refundTooLarge() {
         return new OrderActionException(
                 "order.refund_too_large", "The refund is more than what is left of the order's payment.");

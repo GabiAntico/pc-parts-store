@@ -3,6 +3,7 @@ package io.github.gabiantico.pcpartsstore.order.application;
 import io.github.gabiantico.pcpartsstore.order.domain.Order;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -21,6 +22,9 @@ public interface OrderRepository {
 
     /** A page of orders, newest first: all of them, or those in one status. */
     OrderPage page(Optional<OrderStatus> status, int page, int size);
+
+    /** A page of these orders, newest first. */
+    OrderPage page(Collection<UUID> ids, int page, int size);
 
     /** The ids of up to {@code limit} orders in one of {@code statuses} that have not changed since {@code before}, oldest first. */
     List<UUID> waitingSince(Set<OrderStatus> statuses, Instant before, int limit);

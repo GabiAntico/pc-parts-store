@@ -22,6 +22,14 @@ public enum PaymentStatus {
         this.orchestratorName = orchestratorName;
     }
 
+    /** Whether the payment ended with none of the customer's money held or taken. */
+    public boolean holdsNoMoney() {
+        return switch (this) {
+            case DECLINED, FAILED, VOIDED, EXPIRED, REFUNDED -> true;
+            case PENDING, UNKNOWN, AUTHORIZED, CAPTURED, PARTIALLY_REFUNDED -> false;
+        };
+    }
+
     /** The status as the orchestrator writes it, such as {@code PartiallyRefunded}; empty for one it added later. */
     public static Optional<PaymentStatus> fromOrchestrator(String name) {
         return Arrays.stream(values())

@@ -283,7 +283,7 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Events in any order.** The order keeps the number of the last event it applied. An older event, or one whose status the order is at or past, changes nothing. A newer one moves the order forward to it, even past a step whose event has not arrived: the orchestrator's payment is the truth, and the order still never moves back (`OrderStatus.canReach`). An event the order can neither follow nor has passed is a **conflict**, such as an authorized payment for an order whose payment failed. The store then asks the orchestrator for the payment (`GET /api/v1/payments/{id}`):
     - if the orchestrator cannot answer, the event is not kept and the webhook answers `503 webhook.try_later`, so it is delivered again;
     - if the order can follow the answer (or is there already), it does, and the event is kept as `asked`;
-    - if not, the event is kept as `conflict` and an error is logged for a person: money may be held for a failed order. Voiding such an authorization belongs to the back office (PR 9).
+    - if not, the event is kept as `conflict` and an error is logged for a person: money may be held for a failed order. The back office releases it (D-024).
   - **Stock goes back** when an order fails or is cancelled, whoever learned of it: the checkout, a webhook or the job (`OrderPayments`).
   - **A job asks again.** Every minute (`store.payments.ask-again.every`), it picks up to 20 orders awaiting an answer, or with an unknown payment, that have not changed for a minute, the least recently asked about first (`payment_asked_at`, bumped on every question). An order that stays unanswered is not saved, so without it the same oldest orders would be picked on every run. For each one it sends the same authorization with the same key, which creates the payment or returns it as it is now. One order's trouble is logged and never stops the others. The tests turn the schedule off and call it themselves.
   - **The order page follows a waiting order** by itself: a `GET` every 5 seconds, one at a time, for up to 10 minutes, none while the tab is hidden; a check that answers after a manual retry began is dropped, so it never undoes the retry's newer answer. It is announced politely to screen readers when the status changes.
@@ -329,3 +329,16 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Changing the order first and capturing in the background:** the order would say "shipped" while the capture can still be refused.
   - **A table of refunds in the store:** a copy of what the orchestrator keeps and lists. The total is all the store's pages need.
   - **Checking the amount in the store too:** repeating the last refund would find nothing left and fail, though that refund is the one that was done.
+
+## D-024 — Money held for a failed order is released from the back office
+
+- **Status:** Accepted · 2026-12-24
+- **Context:** an event is kept as a `conflict` when the order cannot follow its payment (D-021): the order failed or was cancelled, yet the orchestrator says the payment holds money.
+- **Decision:**
+  - **A conflict belongs to its order.** `received_payment_events` keeps the `order_id`. `GET /api/v1/admin/orders?conflict=true` lists the orders with one, and each order says which payment it is.
+  - **`POST /api/v1/admin/orders/{id}/release` gives the money back:** it reads the payment, voids it if it is authorized, or refunds what is left if it was captured. The order stays as it is, and its conflicts become `resolved`.
+  - **It is resolved only when the payment ends with no money held or taken.** One that has not settled stays in conflict (`409 order.payment_rejected`), and no confirmation is a `503`. Releasing again answers with the order as it is.
+  - **A conflict also ends by itself:** when an event leads the store to read a payment that holds nothing, for an order that ended with nothing sold, the two agree. So the webhook of the release opens no new conflict.
+- **Rejected alternatives:**
+  - **Releasing by itself when the event arrives:** the disagreement means something unexpected happened. A person looks before money moves.
+  - **Reviving the failed order:** its stock went back and may be sold, and the customer was told that it failed.

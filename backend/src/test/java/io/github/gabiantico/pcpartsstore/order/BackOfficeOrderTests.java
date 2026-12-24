@@ -380,6 +380,97 @@ class BackOfficeOrderTests {
         assertThat(paymentOf(paid).refunded()).isZero();
     }
 
+    // Releasing
+
+    /** An order whose card was declined, though the orchestrator says now its payment is in {@code status}. */
+    private UUID inConflict(String status) {
+        var id = place("insufficient-funds");
+        orchestrator.settle(paymentOf(id), status, null);
+        deliver(paymentOf(id), 2);
+        return id;
+    }
+
+    private Api.Response release(UUID order) {
+        return admin.post(ORDERS + "/" + order + "/release", null);
+    }
+
+    @Test
+    void an_order_whose_payment_holds_money_it_does_not_account_for_can_be_found() {
+        place("insufficient-funds");
+        place("approved");
+        var id = inConflict("Authorized");
+
+        var all = admin.get(ORDERS);
+        var conflicts = admin.get(ORDERS + "?conflict=true");
+        var order = admin.get(ORDERS + "/" + id);
+
+        assertThat(all.<List<Boolean>>json("$.items[*].conflict")).containsExactly(true, false, false);
+        assertThat(conflicts.<List<String>>json("$.items[*].id")).containsExactly(id.toString());
+        assertThat(conflicts.<Integer>json("$.totalItems")).isEqualTo(1);
+        assertThat(order.<String>json("$.conflictPaymentId"))
+                .isEqualTo(paymentOf(id).id.toString());
+        assertThat(order.<List<String>>json("$.actions")).containsExactly("release");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Authorized, Voided", "Captured, Refunded"})
+    void releasing_gives_the_money_back_once_and_leaves_the_order_as_it_is(String held, String released) {
+        var id = inConflict(held);
+
+        var response = release(id);
+        var again = release(id);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(status(response)).isEqualTo("payment_failed");
+        assertThat(response.<List<String>>json("$.actions")).isEmpty();
+        assertThat(response.<String>json("$.conflictPaymentId")).isNull();
+        assertThat(paymentOf(id).status()).isEqualTo(released);
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(admin.get(ORDERS + "?conflict=true").<Integer>json("$.totalItems"))
+                .isZero();
+        // The webhook of the release is no new conflict.
+        deliver(paymentOf(id), 3);
+        assertThat(admin.get(ORDERS + "?conflict=true").<Integer>json("$.totalItems"))
+                .isZero();
+        assertThat(stock()).isEqualTo(seededStock.get(RYZEN));
+    }
+
+    @Test
+    void a_release_nobody_confirmed_is_found_done_on_the_next_try() {
+        var id = inConflict("Authorized");
+        orchestrator.answerAfter(Duration.ofSeconds(3));
+        assertThat(code(release(id))).isEqualTo("order.payment_unavailable");
+        orchestrator.answerAfter(Duration.ZERO);
+        orchestrator.settle(paymentOf(id), "Voided", null);
+
+        assertThat(release(id).status()).isEqualTo(200);
+        assertThat(admin.get(ORDERS + "?conflict=true").<Integer>json("$.totalItems"))
+                .isZero();
+    }
+
+    @Test
+    void a_payment_that_has_not_settled_stays_in_conflict() {
+        var id = inConflict("Authorized");
+        orchestrator.settle(paymentOf(id), "Unknown", null);
+
+        assertThat(code(release(id))).isEqualTo("order.payment_rejected");
+        assertThat(admin.get(ORDERS + "?conflict=true").<Integer>json("$.totalItems"))
+                .isEqualTo(1);
+
+        // It ends with nothing held: the event says so, and there is nothing left to release.
+        orchestrator.settle(paymentOf(id), "Voided", null);
+        deliver(paymentOf(id), 3);
+        assertThat(admin.get(ORDERS + "?conflict=true").<Integer>json("$.totalItems"))
+                .isZero();
+    }
+
+    @Test
+    void an_order_without_a_conflict_has_nothing_to_release() {
+        assertThat(code(release(place("approved")))).isEqualTo("order.nothing_to_release");
+        assertThat(code(release(place("insufficient-funds")))).isEqualTo("order.nothing_to_release");
+        assertThat(code(release(UUID.randomUUID()))).isEqualTo("order.not_found");
+    }
+
     @Test
     void shipping_and_cancelling_at_the_same_time_does_only_one_of_them() throws Exception {
         for (var round = 0; round < 5; round++) {

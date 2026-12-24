@@ -1,8 +1,8 @@
 package io.github.gabiantico.pcpartsstore.order.web;
 
+import io.github.gabiantico.pcpartsstore.order.application.BackOfficeOrder;
+import io.github.gabiantico.pcpartsstore.order.application.BackOfficeOrderPage;
 import io.github.gabiantico.pcpartsstore.order.application.BackOfficeOrders;
-import io.github.gabiantico.pcpartsstore.order.application.OrderPage;
-import io.github.gabiantico.pcpartsstore.order.domain.Order;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderLine;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
 import io.github.gabiantico.pcpartsstore.shared.web.MoneyResponse;
@@ -43,11 +43,19 @@ class BackOfficeOrderController {
     }
 
     @GetMapping
-    @Operation(summary = "The orders, newest first", description = "All of them, or those in one status.")
+    @Operation(
+            summary = "The orders, newest first",
+            description =
+                    "All of them, or those in one status. With conflict=true, whatever their status, those whose payment may hold money the"
+                            + " order does not account for: a person has to look at them.")
     OrderPageResponse orders(
             @RequestParam(required = false) @Pattern(regexp = STATUSES) String status,
+            @RequestParam(defaultValue = "false") boolean conflict,
             @RequestParam(defaultValue = "0") @Min(0) @Max(1_000_000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(BackOfficeOrders.MAX_PAGE_SIZE) int size) {
+        if (conflict) {
+            return OrderPageResponse.from(orders.ordersInConflict(page, size));
+        }
         var wanted = Optional.ofNullable(status).map(name -> OrderStatus.valueOf(name.toUpperCase(Locale.ROOT)));
         return OrderPageResponse.from(orders.orders(wanted, page, size));
     }
@@ -95,11 +103,23 @@ class BackOfficeOrderController {
         return BackOfficeOrderResponse.from(orders.refund(id, refundId, refund.amount()));
     }
 
+    @PostMapping("/{id}/release")
+    @Operation(
+            summary = "Gives back the money held for an order that failed",
+            description = "For an order in conflict: its payment failed or it was cancelled, yet the orchestrator says"
+                    + " the payment holds money. Voids or refunds that payment; the order stays as it is. Once"
+                    + " released it answers 200, as it is. With nothing to release it is 409"
+                    + " order.nothing_to_release. 503 order.payment_unavailable when the orchestrator did not"
+                    + " confirm it: send it again.")
+    BackOfficeOrderResponse release(@PathVariable UUID id) {
+        return BackOfficeOrderResponse.from(orders.release(id));
+    }
+
     /** @param amount in minor units of the order's currency */
     record RefundRequest(@Positive long amount) {}
 
     record OrderPageResponse(List<OrderItemResponse> items, int page, int size, long totalItems, int totalPages) {
-        static OrderPageResponse from(OrderPage page) {
+        static OrderPageResponse from(BackOfficeOrderPage page) {
             return new OrderPageResponse(
                     page.items().stream().map(OrderItemResponse::from).toList(),
                     page.page(),
@@ -109,7 +129,10 @@ class BackOfficeOrderController {
         }
     }
 
-    /** @param units how many units, of any product */
+    /**
+     * @param units how many units, of any product
+     * @param conflict whether its payment may hold money the order does not account for
+     */
     record OrderItemResponse(
             UUID id,
             String number,
@@ -118,8 +141,10 @@ class BackOfficeOrderController {
             int units,
             MoneyResponse total,
             MoneyResponse refunded,
+            boolean conflict,
             Instant createdAt) {
-        static OrderItemResponse from(Order order) {
+        static OrderItemResponse from(BackOfficeOrder item) {
+            var order = item.order();
             return new OrderItemResponse(
                     order.id(),
                     order.reference(),
@@ -128,6 +153,7 @@ class BackOfficeOrderController {
                     order.lines().stream().mapToInt(OrderLine::quantity).sum(),
                     MoneyResponse.from(order.total()),
                     MoneyResponse.from(order.refunded()),
+                    item.conflict().isPresent(),
                     order.createdAt());
         }
     }
@@ -136,21 +162,26 @@ class BackOfficeOrderController {
      * @param order the order as its customer sees it
      * @param paymentId the payment in the orchestrator; null until it answers
      * @param refundable what is left to give back; zero until the order ships
-     * @param actions what the admin can do now: ship, cancel or refund
+     * @param conflictPaymentId the payment that may hold money the order does not account for, or null
+     * @param actions what the admin can do now: ship, cancel, refund or release
      */
     record BackOfficeOrderResponse(
-            OrderResponse order, UUID paymentId, MoneyResponse refundable, List<String> actions, Instant updatedAt) {
-        static BackOfficeOrderResponse from(Order order) {
-            var actions = switch (order.status()) {
-                case PAID -> List.of("ship", "cancel");
-                case SHIPPED, PARTIALLY_REFUNDED -> List.of("refund");
-                default -> List.<String>of();
-            };
+            OrderResponse order,
+            UUID paymentId,
+            MoneyResponse refundable,
+            UUID conflictPaymentId,
+            List<String> actions,
+            Instant updatedAt) {
+        static BackOfficeOrderResponse from(BackOfficeOrder item) {
+            var order = item.order();
             return new BackOfficeOrderResponse(
                     OrderResponse.from(order),
                     order.paymentId().orElse(null),
                     MoneyResponse.from(order.refundable()),
-                    actions,
+                    item.conflict().orElse(null),
+                    item.actions().stream()
+                            .map(action -> action.name().toLowerCase(Locale.ROOT))
+                            .toList(),
                     order.updatedAt());
         }
     }
