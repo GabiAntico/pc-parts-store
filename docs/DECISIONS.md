@@ -1,0 +1,111 @@
+# Decisions
+
+Architecture, technology and process decisions, with the reasoning behind them. Referenced across the repository as `D-XXX`. New decisions are appended; superseded ones stay, marked as such.
+
+## D-001 — Product: a computer components store that pays through the payment orchestrator
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** the project is a small online **store of computer components** (processors, graphics cards, memory, storage…) that takes its payments through [GabiAntico/payment-orchestrator](https://github.com/GabiAntico/payment-orchestrator), as one of its merchants. The rules are in [`PRODUCT.md`](PRODUCT.md).
+- **Reason:** the orchestrator shows the provider's side of payments; this store shows the merchant's side, which is what a payments company must make easy for its merchants:
+  - keeping the API key a server-side secret;
+  - never charging twice when a purchase is retried;
+  - trusting a webhook only after checking its signature, and applying each one once;
+  - keeping an order in step with its payment.
+- **Rejected alternatives:**
+  - **A store inside the orchestrator's repository:** it would hide the boundary between the two systems, which is the point.
+  - **A generic store (clothes, books):** computer components have specifications, stock and prices high enough to make partial refunds and failed payments believable.
+
+## D-002 — Technology stack
+
+- **Status:** Accepted · 2026-12-24
+
+| Area              | Choice                                                                                              | Why                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Backend runtime   | Java 25 (LTS), Spring Boot 4.2, Maven with the Maven wrapper                                         | Current LTS and Spring Boot release. Maven: the most common build tool in Java teams; the wrapper pins its version.     |
+| API               | Spring Web MVC controllers under `/api/v1`, Bean Validation, errors as `ProblemDetail` (RFC 9457)    | The most common style in enterprise Spring codebases.                                                                   |
+| Architecture      | Package by feature (`catalog`, `cart`, `orders`, `payments`…), each with `domain`, `application`, `infrastructure` and `web` | Business rules testable without Spring or a database; ArchUnit tests keep `domain` free of framework code.              |
+| Data access       | Spring Data JPA (Hibernate) with Flyway migrations; optimistic locking with `@Version`               | Versioned, reviewable schema changes; `@Version` keeps stock and orders safe from concurrent updates.                   |
+| Database          | PostgreSQL 18 everywhere: Docker for development, Testcontainers for tests, Neon for the public demo | One engine, one set of migrations: the orchestrator needed one per provider because its hosting had no SQL Server.      |
+| Orchestrator      | Spring `RestClient` with typed requests and answers; API key and webhook secret from the environment | Synchronous and simple; the key never reaches the browser (D-011).                                                      |
+| Frontend          | Angular 22: standalone components, signals, the built-in control flow, strict TypeScript             | The owner's frontend framework; current release.                                                                        |
+| Styles            | Tailwind CSS 4, through PostCSS                                                                      | Utility classes keep the design consistent without a component library; light and dark themes from the same tokens.     |
+| Backend quality   | Spotless (palantir-java-format); JUnit, AssertJ and Mockito; Testcontainers (PostgreSQL); ArchUnit   | Formatting is checked, not discussed. A real database in tests instead of H2.                                           |
+| Frontend quality  | angular-eslint, Prettier (with the Tailwind class-sorting plugin); unit tests with Vitest            | Vitest is the Angular CLI's default test runner.                                                                        |
+| API docs          | springdoc-openapi (OpenAPI 3 and Swagger UI)                                                         | Generated from the controllers, so it cannot drift.                                                                     |
+| Local environment | Docker Compose: PostgreSQL, the backend, the frontend and the payment orchestrator built from its repository | The whole integration, webhooks included, runs on one machine.                                                          |
+| Deploy            | Render: the backend as a Docker web service, the frontend as a static site; Neon for PostgreSQL      | Free tiers; a static site never sleeps, only the backend does.                                                          |
+
+## D-003 — Branching: Git flow with release-please
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** the same workflow as the payment orchestrator.
+  - **Long-lived branches:** `main` (released code) and `develop` (integration, the default branch).
+  - **Work branches** from `develop`, **squash-merged** back through a PR: `feature/**`, `fix/**`, `refactor/**`, `docs/**`.
+  - **Release:** PR `develop` → `main` with a **merge commit**; release-please then opens its release PR (D-006); after the release, a back-merge PR `main` → `develop` (merge commit) is opened automatically.
+  - **Hotfix:** `hotfix/**` from `main`, PR into `main` (merge commit), then the same back-merge.
+  - No direct commits to `main` or `develop`: rulesets require a PR, passing checks and resolved conversations.
+- **Reason:** shows a team workflow on a solo project. release-please's release PR replaces Git flow's `release/**` branches, which would mean two PRs per release.
+- **Bootstrap exception:** the very first commit was pushed directly to `main` and `develop`, before the rulesets existed.
+
+## D-004 — Conventional Commits
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/). Because work PRs are squash-merged, the **PR title** becomes the commit on `develop`, so CI lints the PR title.
+- **Types:** `feat`, `fix`, `refactor`, `docs`, `test`, `style`, `perf`, `build`, `ci`, `chore`, `revert`.
+
+## D-005 — Continuous integration
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** GitHub Actions runs on every PR into `develop` and `main`. Two checks, both required by the rulesets:
+  - **PR title follows Conventional Commits.**
+  - **Build, format and test**, one job for both applications:
+    - backend: Spotless check, build and all tests (`./mvnw spotless:check verify`; integration tests use Testcontainers, and GitHub's Ubuntu runners have Docker);
+    - frontend: `npm ci`, Prettier check, ESLint, Vitest and the production build;
+    - both Docker images must keep building.
+- **One job, not one per application:** the check names stay the same as in the payment orchestrator, and a PR that touches only one side still proves the other one builds.
+- **No local git hooks for now:** CI is the gate.
+
+## D-006 — Releases with release-please
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** on every push to `main`, release-please opens or updates a `chore(main): release X.Y.Z` PR with the SemVer bump and `CHANGELOG.md` computed from Conventional Commits. Merging it creates the `vX.Y.Z` tag and the GitHub Release.
+- **Configuration:** release type `simple` (`version.txt`). The backend's `pom.xml` and the frontend's `package.json` join as extra files when they exist, so both applications carry the release version. `bump-minor-pre-major`: while below 1.0.0, a breaking change bumps the minor version. The first release is 0.1.0 (`initial-version`), and release-please works on `main` (`target-branch`), not on the default branch, `develop`.
+- **Rule:** never bump versions, edit `CHANGELOG.md` or create tags by hand.
+- **Token:** PRs opened with the default `GITHUB_TOKEN` do not trigger other workflows, so CI would not run on the release and back-merge PRs. A fine-grained PAT stored as `RELEASE_TOKEN` solves it; the workflow falls back to `GITHUB_TOKEN` without it.
+
+## D-007 — AI review of pull requests
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** every PR is reviewed by Claude (`anthropics/claude-code-action`), posting as the owner's GitHub App **`gabrielantico-reviewer`**, the same setup as the payment orchestrator.
+- **How it works** (`.github/workflows/ai-review.yml`): runs when a PR is opened, reopened or marked ready for review; the `ai-review` label requests a new review. It skips drafts, forks, release-please PRs and back-merges. It can only read the repository and comment.
+- **Rules:** the review is advisory, not a required check (an expired token never blocks merging). Its comments are conversations that must be resolved, and each one gets a reply before it is resolved: `Fixed in <sha>`, or why the code stays as is.
+- **Configuration:** variable `REVIEW_APP_CLIENT_ID`; secrets `REVIEW_APP_PRIVATE_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`. The App must be installed on this repository.
+
+## D-008 — English everywhere
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** code, comments, commits, branches, PRs, issues and documentation are written in English. The store's pages are in English too, like the orchestrator's panel.
+
+## D-009 — Public repository, no secrets
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** the repository is public on the owner's personal account (`GabiAntico`), because the code is part of the portfolio. Commits use the GitHub noreply email.
+- **Consequences:** never commit secrets. Local secrets live in `.env` (never committed; `.env.example` lists the names); deployed ones in environment variables; CI ones in GitHub Secrets.
+
+## D-010 — Small PRs in verified increments, with a handoff on GitHub
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** work is split into small PRs with one purpose each, following [`.agents/skills/incremental-handoff/SKILL.md`](../.agents/skills/incremental-handoff/SKILL.md). The plan lives in a GitHub issue labelled `plan`; the state of each PR in a `<!-- handoff -->` comment on it.
+- **Reason:** small PRs are easy to review and explain, and any agent or person can resume the work after an interruption.
+
+## D-011 — The store integrates the orchestrator as a real merchant would
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **The API key and the webhook secret live only in the backend's environment.** The browser talks to the store's backend, never to the orchestrator.
+  - **Every payment request carries an `Idempotency-Key` derived from the order**, so a retried purchase (a timeout, a double click, a reload) is the same payment, never a second charge.
+  - **The orchestrator is the source of truth for a payment.** The store keeps the order's state, and moves it only forward. When it is unsure (an event out of order, an `Unknown` payment), it asks the orchestrator.
+  - **Webhooks are trusted only after their Standard Webhooks signature and timestamp are checked.** Each event's `webhook-id` is stored in an inbox table, so a delivery that arrives twice is applied once. This is the receiving side of the orchestrator's outbox.
+  - **No card data, ever.** Checkout offers the orchestrator's test cards (the `tok_*` tokens) by name, and says so.
+  - **Each order is sent as the payment's `reference`**, so a person can find "order 1234" in the orchestrator's panel. The orchestrator adds that field first, in its own repository.
+- **Reason:** these are the rules a payments company asks its merchants to follow, and the ones that go wrong in real integrations.

@@ -1,0 +1,68 @@
+# Product: PC Parts Store
+
+What the store does and the business rules it must respect. The reasoning behind each technical choice lives in [`DECISIONS.md`](DECISIONS.md).
+
+## The problem
+
+An online store does not move money itself: it asks a payments provider to. The hard part of selling online is keeping the store's records true to what the provider did:
+
+- **A retried purchase must not charge twice.** Networks time out, people click twice, pages reload.
+- **The provider's answer can come late.** A payment can stay unknown for a while; its outcome arrives later, as a webhook.
+- **A webhook is only a request from the internet.** It must be proven to come from the provider, and it can arrive twice or out of order.
+- **Orders and payments must agree.** An order is shipped only when its money is held, a cancelled order releases it, and a returned item gives the money back.
+
+This store sells computer components and takes its payments through the [payment orchestrator](https://github.com/GabiAntico/payment-orchestrator), as one of its merchants (D-001, D-011).
+
+## Actors
+
+| Actor                     | What it does                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Customer**              | Browses the catalog, fills a cart, checks out with a test card and follows the order.              |
+| **Store admin**           | Signs in to the back office: ships, cancels and refunds orders.                                     |
+| **Payment orchestrator**  | Authorizes, captures, voids and refunds the store's payments, and sends signed webhooks.           |
+
+## Catalog
+
+- **Products** belong to a category: processors, graphics cards, motherboards, memory, storage, power supplies, cases and cooling.
+- Each product has a name, a brand, a short description, its main specifications (such as cores, memory size or wattage), a price and the units in stock.
+- **Prices are in Argentine pesos (ARS)**, the store's only currency. ARS is accepted by two of the orchestrator's processors, so a processor that is down fails over to the other one.
+
+## Money
+
+- **Amounts are `long` minor units plus an ISO 4217 currency**, as in the orchestrator: ARS 1,250,000.50 is `125000050` with `ARS`. Never `double`, `float` or `BigDecimal` amounts in the domain.
+- An order's total is the sum of its lines (unit price × quantity), with the prices of the moment it was placed.
+
+## Cart and checkout
+
+1. The cart holds products and quantities; it never holds more units than are in stock.
+2. **Checkout creates the order** with the customer's name, email and shipping address, and **reserves its stock**.
+3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards; there are no card fields.
+4. The store **asks the orchestrator to authorize the payment**, with the order as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.
+
+## Order lifecycle
+
+| Order status         | Payment                                   | Meaning                                                                                  |
+| -------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `PendingPayment`     | being created                             | The order exists; the payment was not answered yet.                                     |
+| `PaymentPending`     | `Unknown`                                 | The processor did not answer. The store waits for the webhook, never creates another payment. |
+| `Paid`               | `Authorized`                              | The money is held. The order can be shipped or cancelled.                                |
+| `PaymentFailed`      | `Declined` or `Failed`                    | No money was held. The stock is released; the customer can try another card.            |
+| `Shipped`            | `Captured`                                | The admin shipped it, and the money was taken.                                           |
+| `Cancelled`          | `Voided` (or `Expired`)                   | Cancelled before shipping: the hold is released, and so is the stock.                   |
+| `PartiallyRefunded`  | `PartiallyRefunded`                       | Part of a shipped order was given back.                                                  |
+| `Refunded`           | `Refunded`                                | All of it was given back.                                                                |
+
+- **An order only moves forward** along this table. An event that would move it back is ignored, and the store asks the orchestrator for the payment instead.
+- **Stock** is reserved at checkout, released when the payment fails or the order is cancelled, and kept when it ships.
+
+## Webhooks
+
+- The orchestrator sends every payment event to the store's endpoint, signed with the endpoint's secret (Standard Webhooks).
+- The store **rejects** a request whose signature is wrong or whose timestamp is more than 5 minutes away, and **answers 2xx quickly** to every valid one, so the orchestrator does not retry it.
+- **Each event is applied once:** its `webhook-id` is stored in an inbox, and a repeated delivery is acknowledged without being applied again.
+
+## Back office
+
+- Only signed-in admins see it.
+- The order list, newest first, filtered by status.
+- From an order: **ship** (captures the payment), **cancel** (voids it), **refund** part or all of a shipped order. Each action is idempotent: sending it twice does it once.

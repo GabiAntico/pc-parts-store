@@ -1,0 +1,36 @@
+# Secrets: local settings live in .env (see .env.example, never committed).
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+hs_err_pid*
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+coverage/
+npm-debug.log*
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.factorypath
+.vs/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Local handoff fallback (incremental-handoff skill)
+.handoff/
