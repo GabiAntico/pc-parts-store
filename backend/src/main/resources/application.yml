@@ -3,6 +3,9 @@
 spring:
   application:
     name: pc-parts-store
+  autoconfigure:
+    # The back office has its own sign-in (D-022): no default user with a generated password.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   threads:
     virtual:
       enabled: true
@@ -22,6 +25,22 @@ spring:
     problemdetails:
       enabled: true
 
+server:
+  # Behind nginx or Render, the client's address and scheme come in X-Forwarded-*, trusted only from a private address.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      # The back office's session (D-022): in memory, ended by an hour without use.
+      timeout: 1h
+      tracking-modes: cookie
+      cookie:
+        name: admin-session
+        path: /api/v1/admin
+        http-only: true
+        same-site: strict
+        # Off only where the store is served without HTTPS, as in the local Docker Compose.
+        secure: ${SESSION_COOKIE_SECURE:true}
+
 management:
   endpoints:
     web:
@@ -37,6 +56,10 @@ management:
           include: readinessState, db
 
 store:
+  admin:
+    # The back office's one admin (D-022), from the environment. Without a password it is off.
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
   orchestrator:
     # The payment orchestrator's API, and the store's API key there (D-011): from the environment.
     base-url: ${ORCHESTRATOR_URL:http://localhost:8080}
@@ -47,3 +70,6 @@ store:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+    csrf:
+      # Sends the XSRF-TOKEN cookie back as a header, as the back office's pages do.
+      enabled: true

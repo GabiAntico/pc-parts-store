@@ -1,12 +1,16 @@
 package io.github.gabiantico.pcpartsstore.shared.web;
 
 import io.github.gabiantico.pcpartsstore.shared.application.ConflictException;
+import io.github.gabiantico.pcpartsstore.shared.application.ForbiddenException;
 import io.github.gabiantico.pcpartsstore.shared.application.InvalidRequestException;
 import io.github.gabiantico.pcpartsstore.shared.application.NotFoundException;
+import io.github.gabiantico.pcpartsstore.shared.application.TooManyRequestsException;
 import io.github.gabiantico.pcpartsstore.shared.application.UnauthorizedException;
 import io.github.gabiantico.pcpartsstore.shared.application.UnavailableException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -35,6 +39,22 @@ class ApiExceptionHandler {
     @ExceptionHandler(UnauthorizedException.class)
     ProblemDetail unauthorized(UnauthorizedException exception) {
         return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    ProblemDetail forbidden(ForbiddenException exception) {
+        return problem(HttpStatus.FORBIDDEN, "Forbidden", exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    ResponseEntity<ProblemDetail> tooMany(TooManyRequestsException exception) {
+        var problem =
+                problem(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", exception.code(), exception.getMessage());
+        // Rounded up: a client that waits as long as it says is let through.
+        var seconds = exception.retryAfter().plusMillis(999).toSeconds();
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(seconds))
+                .body(problem);
     }
 
     @ExceptionHandler(UnavailableException.class)

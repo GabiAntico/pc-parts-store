@@ -45,6 +45,11 @@ services:
       ORCHESTRATOR_URL: http://orchestrator-api:8080
       ORCHESTRATOR_API_KEY: ${ORCHESTRATOR_API_KEY:-}
       ORCHESTRATOR_WEBHOOK_SECRET: ${ORCHESTRATOR_WEBHOOK_SECRET:-}
+      # The back office's admin (D-022). Without a password it is off.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Served without HTTPS here, where not every browser sends a Secure cookie.
+      SESSION_COOKIE_SECURE: "false"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8090}:8080"
     # The image has no curl: bash asks for readiness over a plain TCP connection.

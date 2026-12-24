@@ -53,6 +53,19 @@ public class Api {
         return send(request);
     }
 
+    /** Any request, with {@code headers} and, unless null, {@code json} as the body. */
+    public Response request(String method, String path, String json, Map<String, String> headers) {
+        var request = HttpRequest.newBuilder(uri(path)).header("Accept", "application/json");
+        if (json == null) {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(json));
+        }
+        headers.forEach(request::header);
+        return send(request);
+    }
+
     private URI uri(String path) {
         return URI.create("http://localhost:" + port() + path);
     }

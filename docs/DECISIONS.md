@@ -292,3 +292,19 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Applying only the next event in sequence, holding the others:** an event lost for good (dead after its retries) would hold the order forever.
   - **Asking the orchestrator on every event:** one more call per event, when the event already says what the call would.
   - **Only webhooks, no job:** an order whose checkout got no answer, and whose payment was never created, would never hear anything.
+
+## D-022 — The back office's sign-in: one admin, a session cookie
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** Spring Security, with two filter chains: `/api/v1/admin/**` needs the admin's session, and everything else is the public store, stateless and open as before.
+  - **One admin, from the environment:** `ADMIN_USERNAME` (by default `admin`) and `ADMIN_PASSWORD`, of at least 12 characters: a shorter one stops the store from starting. Without a password the back office is off: signing in answers `503 admin.not_configured`.
+  - **`/api/v1/admin/session`:** `POST` signs in, `GET` says who is signed in, `DELETE` signs out. Without a session, any path of the back office is `401 admin.sign_in_required`.
+  - **The session lives in the backend's memory,** for an hour without use. Its cookie is `HttpOnly`, `SameSite=Strict`, `Secure` and sent only to `/api/v1/admin`. `SESSION_COOKIE_SECURE=false` is only for the local Compose, which has no HTTPS. The session's id changes at sign-in.
+  - **CSRF:** the `XSRF-TOKEN` cookie comes back as the `X-XSRF-TOKEN` header on every change, signing in included; Angular does it by itself. Without it, `403 admin.csrf`. The token changes at sign-in and sign-out.
+  - **Guessing:** 5 failures in 5 minutes from one address, then `429 admin.too_many_attempts` with `Retry-After`. The address is the client's, from `X-Forwarded-For`, which Tomcat believes only from a proxy with a private address (nginx, Render).
+- **Rejected alternatives:**
+  - **An accounts table, with roles and password resets:** the store has one person behind it. It can come later without changing the API.
+  - **A JWT kept by the page:** any script in the page could read it, and it could not be ended before it expires. The panel of the orchestrator keeps its token out of the page for the same reason.
+  - **HTTP Basic:** the browser would keep the password and send it on every request, with no way to sign out.
+  - **Sessions in PostgreSQL (Spring Session):** they would survive a restart, for two more tables and a dependency. Signing in again is cheap for one admin.
+  - **Hashing the password (BCrypt):** it protects a stored password that leaks; this one is in the environment as it is, so the hash would sit next to it.

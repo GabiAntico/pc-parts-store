@@ -28,7 +28,7 @@ A small **online store of computer components** that takes its payments through 
 .
 ├── backend/                  # Spring Boot API (Java 25, Maven wrapper)
 │   ├── src/main/java/io/github/gabiantico/pcpartsstore/
-│   │   ├── <feature>/        # catalog, cart, orders…: domain, application, infrastructure, web (D-013)
+│   │   ├── <feature>/        # catalog, cart, order, payment, admin: domain, application, infrastructure, web (D-013)
 │   │   └── shared/           # what every feature uses (OpenAPI, errors)
 │   ├── src/main/resources/db/migration/  # Flyway migrations: V<n>__<description>.sql
 │   ├── src/test/java/…       # unit, integration (Testcontainers) and ArchUnit tests
