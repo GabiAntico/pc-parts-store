@@ -22,9 +22,25 @@ public class Api {
     }
 
     public Response get(String path) {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port() + path))
+        return send(HttpRequest.newBuilder(uri(path))
                 .header("Accept", "application/json")
-                .build();
+                .GET());
+    }
+
+    /** Posts {@code json} as the body. */
+    public Response post(String path, String json) {
+        return send(HttpRequest.newBuilder(uri(path))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json)));
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port() + path);
+    }
+
+    private Response send(HttpRequest.Builder builder) {
+        var request = builder.build();
         try {
             return new Response(http.send(request, HttpResponse.BodyHandlers.ofString()));
         } catch (IOException exception) {

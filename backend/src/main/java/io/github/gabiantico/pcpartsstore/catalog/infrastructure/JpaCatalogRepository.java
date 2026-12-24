@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.catalog.application.ProductPage;
 import io.github.gabiantico.pcpartsstore.catalog.application.ProductSort;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
@@ -45,6 +46,16 @@ class JpaCatalogRepository implements CatalogRepository {
     @Override
     public Optional<Product> product(String slug) {
         return products.findBySlug(slug).map(ProductEntity::toDomain);
+    }
+
+    @Override
+    public List<Product> products(Collection<String> slugs) {
+        if (slugs.isEmpty()) {
+            return List.of();
+        }
+        return products.findBySlugIn(slugs).stream()
+                .map(ProductEntity::toDomain)
+                .toList();
     }
 
     /**
