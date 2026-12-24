@@ -2,6 +2,12 @@
 # origin and the API needs no CORS (D-015). nginx's image fills in the API_UPSTREAM and NGINX_LOCAL_RESOLVERS
 # variables from the environment when the container starts.
 
+# The scheme the visitor used: behind a proxy that ends HTTPS, such as Render's, it is the one it says.
+map $http_x_forwarded_proto $visitor_scheme {
+    default $scheme;
+    https   https;
+}
+
 server {
     listen 8080;
     server_name _;
@@ -17,9 +23,16 @@ server {
     location ^~ /api/ {
         include /etc/nginx/snippets/security-headers.conf;
         proxy_pass $api_upstream;
-        proxy_set_header Host $host;
+        # The backend's own name: Render finds the service by it, and its certificate is checked against it.
+        proxy_set_header Host $proxy_host;
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        # A backend that sleeps on a free plan takes about a minute to answer its first request (D-027).
+        proxy_read_timeout 120s;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Proto $visitor_scheme;
     }
 
     # File names carry a content hash: they never change, so browsers keep them for a year.

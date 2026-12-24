@@ -1,0 +1,57 @@
+# Render Blueprint for the public demo (D-027): the store's API and its frontend as two free Docker web services,
+# deployed from main (each release), with the database on Neon (PostgreSQL).
+#
+# Secrets never live here (D-009): the ones marked `sync: false` are asked for in the Render dashboard when the
+# Blueprint is created, and Render makes up the admin's password. See the README's "Deploy" section.
+services:
+  - type: web
+    name: pc-parts-store-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    # Liveness only: a database outage makes the API not ready, but must not restart it in a loop.
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: commit
+    envVars:
+      # The port the application listens on.
+      - key: PORT
+        value: "8080"
+      # Neon's direct (not pooled) endpoint: jdbc:postgresql://<endpoint>.neon.tech/<database>?sslmode=require
+      # The migrations run when the API starts.
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      # The orchestrator's public demo, where the store is a merchant (D-011).
+      - key: ORCHESTRATOR_URL
+        value: https://payment-orchestrator-api-lx5u.onrender.com
+      - key: ORCHESTRATOR_API_KEY
+        sync: false
+      # ORCHESTRATOR_WEBHOOK_SECRET is added by hand afterwards: the orchestrator gives it only once this service has
+      # an address to send webhooks to, and the store does not start with a made-up one.
+      # The back office's admin is "admin" (D-022); this is the password, to read in the dashboard.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+
+  - type: web
+    name: pc-parts-store
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "8080"
+      # The API's public address, without a trailing slash, copied from its page in Render once it exists. Never
+      # guessed from its name: when a name is taken Render adds a suffix, and the plain one may be someone else's.
+      - key: API_UPSTREAM
+        sync: false
