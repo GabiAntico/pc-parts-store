@@ -13,12 +13,11 @@ import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult
 import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
 import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
 import java.time.Clock;
-import java.util.List;
-import java.util.Map;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -38,25 +37,31 @@ public class CheckoutService {
 
     private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);
 
+    /** The orders whose payment is not settled yet: no answer, or an unknown one. */
+    private static final Set<OrderStatus> WAITING = Set.of(OrderStatus.AWAITING_PAYMENT, OrderStatus.PAYMENT_PENDING);
+
     private final CartService carts;
     private final CatalogService catalog;
     private final PaymentGateway payments;
     private final OrderRepository orders;
+    private final OrderPayments orderPayments;
     private final Clock clock;
     private final TransactionTemplate transaction;
     private final TransactionTemplate readOnly;
 
-    public CheckoutService(
+    CheckoutService(
             CartService carts,
             CatalogService catalog,
             PaymentGateway payments,
             OrderRepository orders,
+            OrderPayments orderPayments,
             Clock clock,
             PlatformTransactionManager transactions) {
         this.carts = carts;
         this.catalog = catalog;
         this.payments = payments;
         this.orders = orders;
+        this.orderPayments = orderPayments;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactions);
         this.readOnly = new TransactionTemplate(transactions);
@@ -93,6 +98,29 @@ public class CheckoutService {
             return new PlacedOrder(repeat(saved, command, card), false);
         }
         return new PlacedOrder(pay(order), true);
+    }
+
+    /**
+     * Asks the orchestrator again, with the same key, about the payments of up to {@code limit} orders that have
+     * been awaiting an answer, or an unknown payment, for {@code quietFor} or more: what a customer's "Try again"
+     * does, without the customer (D-021).
+     *
+     * @return how many orders it asked about
+     */
+    public int askAgain(Duration quietFor, int limit) {
+        if (!payments.isConfigured()) {
+            return 0;
+        }
+        var waiting = orders.waitingSince(WAITING, clock.instant().minus(quietFor), limit);
+        for (var id : waiting) {
+            try {
+                find(id).filter(order -> WAITING.contains(order.status())).ifPresent(this::pay);
+            } catch (RuntimeException exception) {
+                // One order's trouble never keeps the others waiting.
+                log.error("Could not ask again about the payment of order {}", id, exception);
+            }
+        }
+        return waiting.size();
     }
 
     /** @throws OrderNotFoundException when there is no order with this id */
@@ -133,7 +161,7 @@ public class CheckoutService {
                 })
                 .toList();
         // Another checkout may have taken the last units since the quote: then this one takes none.
-        if (!catalog.takeStock(units(lines))) {
+        if (!catalog.takeStock(OrderPayments.units(lines))) {
             throw new CartNotReadyException();
         }
         var order = Order.place(
@@ -156,9 +184,21 @@ public class CheckoutService {
                 order.total(), order.paymentMethodToken(), order.reference(), order.idempotencyKey()));
         Predicate<Order> apply;
         switch (result) {
-            case Answered answered ->
+            case Answered answered -> {
+                if (order.paymentId()
+                        .filter(id -> !id.equals(answered.paymentId()))
+                        .isPresent()) {
+                    // The order's key now has another payment, as when the store changed merchants: a person looks.
+                    log.error(
+                            "The orchestrator answered for order {} with payment {}, not its {}",
+                            order.reference(),
+                            answered.paymentId(),
+                            order.paymentId().get());
+                    return order;
+                }
                 apply = current -> current.paymentAnswered(
                         answered.paymentId(), answered.status(), answered.statusReason(), clock.instant());
+            }
             // No payment was created, so failing the order and returning its stock is safe.
             case Refused refused -> apply = current -> current.paymentRefused(refused.reason(), clock.instant());
             case Unanswered unanswered -> {
@@ -167,14 +207,8 @@ public class CheckoutService {
             }
         }
         try {
-            return transaction.execute(status -> {
-                var current = orders.find(order.id()).orElseThrow();
-                if (apply.test(current)) {
-                    if (current.status() == OrderStatus.PAYMENT_FAILED) {
-                        catalog.returnStock(units(current.lines()));
-                    }
-                    orders.update(current);
-                }
+            return orderPayments.change(order.id(), current -> {
+                apply.test(current);
                 return current;
             });
         } catch (OptimisticLockingFailureException exception) {
@@ -190,9 +224,5 @@ public class CheckoutService {
     /** A version 4 UUID, with the RFC 9562 variant: 122 random bits. */
     private static boolean isRandom(UUID id) {
         return id.version() == 4 && id.variant() == 2;
-    }
-
-    private static Map<UUID, Integer> units(List<OrderLine> lines) {
-        return lines.stream().collect(Collectors.toMap(OrderLine::productId, OrderLine::quantity, Integer::sum));
     }
 }

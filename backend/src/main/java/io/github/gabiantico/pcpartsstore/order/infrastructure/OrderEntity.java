@@ -70,6 +70,9 @@ class OrderEntity {
     @Column(name = "payment_status_reason")
     private String paymentStatusReason;
 
+    @Column(name = "payment_event_number")
+    private int paymentEventNumber;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -111,6 +114,7 @@ class OrderEntity {
         paymentId = order.paymentId().orElse(null);
         paymentStatus = order.paymentStatus().orElse(null);
         paymentStatusReason = order.paymentStatusReason().orElse(null);
+        paymentEventNumber = order.paymentEventNumber();
         updatedAt = order.updatedAt();
     }
 
@@ -127,6 +131,7 @@ class OrderEntity {
                 paymentId,
                 paymentStatus,
                 paymentStatusReason,
+                paymentEventNumber,
                 updatedAt);
     }
 }

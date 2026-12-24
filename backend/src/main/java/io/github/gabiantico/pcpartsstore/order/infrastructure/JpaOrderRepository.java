@@ -2,8 +2,13 @@ package io.github.gabiantico.pcpartsstore.order.infrastructure;
 
 import io.github.gabiantico.pcpartsstore.order.application.OrderRepository;
 import io.github.gabiantico.pcpartsstore.order.domain.Order;
+import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -18,6 +23,21 @@ class JpaOrderRepository implements OrderRepository {
     @Override
     public Optional<Order> find(UUID id) {
         return orders.findWithLinesById(id).map(OrderEntity::toDomain);
+    }
+
+    @Override
+    public Optional<Order> findByPayment(UUID paymentId) {
+        return orders.findWithLinesByPaymentId(paymentId).map(OrderEntity::toDomain);
+    }
+
+    @Override
+    public Optional<Order> findByNumber(long number) {
+        return orders.findWithLinesByNumber(number).map(OrderEntity::toDomain);
+    }
+
+    @Override
+    public List<UUID> waitingSince(Set<OrderStatus> statuses, Instant before, int limit) {
+        return orders.idsWaitingSince(statuses, before, Limit.of(limit));
     }
 
     @Override

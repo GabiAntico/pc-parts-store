@@ -3,6 +3,7 @@ package io.github.gabiantico.pcpartsstore.shared.web;
 import io.github.gabiantico.pcpartsstore.shared.application.ConflictException;
 import io.github.gabiantico.pcpartsstore.shared.application.InvalidRequestException;
 import io.github.gabiantico.pcpartsstore.shared.application.NotFoundException;
+import io.github.gabiantico.pcpartsstore.shared.application.UnauthorizedException;
 import io.github.gabiantico.pcpartsstore.shared.application.UnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -29,6 +30,11 @@ class ApiExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     ProblemDetail conflict(ConflictException exception) {
         return problem(HttpStatus.CONFLICT, "Conflict", exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    ProblemDetail unauthorized(UnauthorizedException exception) {
+        return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(UnavailableException.class)

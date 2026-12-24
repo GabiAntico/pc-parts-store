@@ -9,6 +9,7 @@ import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
 import java.io.IOException;
 import java.net.http.HttpClient;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -82,6 +83,32 @@ class OrchestratorPaymentGateway implements PaymentGateway {
                     "No answer from the orchestrator for the payment of {}: {}",
                     request.reference(),
                     exception.getMessage());
+            return new Unanswered("no_answer");
+        }
+    }
+
+    @Override
+    public AuthorizationResult payment(UUID paymentId) {
+        try {
+            return http.get().uri("/api/v1/payments/{id}", paymentId).exchange((sent, response) -> {
+                if (response.getStatusCode().value() == 200) {
+                    var payment = response.bodyTo(PaymentBody.class);
+                    var known = payment == null
+                            ? Optional.<PaymentStatus>empty()
+                            : PaymentStatus.fromOrchestrator(payment.status());
+                    if (known.isPresent() && paymentId.equals(payment.id())) {
+                        return new Answered(payment.id(), known.get(), payment.statusReason());
+                    }
+                    return new Unanswered("unreadable_answer");
+                }
+                log.warn(
+                        "The orchestrator answered {} for payment {}",
+                        response.getStatusCode().value(),
+                        paymentId);
+                return new Unanswered("orchestrator_" + response.getStatusCode().value());
+            });
+        } catch (RestClientException exception) {
+            log.warn("No answer from the orchestrator for payment {}: {}", paymentId, exception.getMessage());
             return new Unanswered("no_answer");
         }
     }

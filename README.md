@@ -19,7 +19,7 @@ You need Docker and Git. Everything runs in containers: the store, and the payme
 cp .env.example .env            # then set POSTGRES_PASSWORD
 scripts/fetch-orchestrator.sh   # the orchestrator's source, at a release tag
 docker compose up --build
-scripts/setup-local-payments.sh # once, in another terminal: the store signs up as a merchant of the orchestrator
+scripts/setup-local-payments.sh # once, in another terminal: the store signs up as a merchant and gets its webhooks
 ```
 
 The last step writes the store's API key and a password for the orchestrator's panel into `.env`, and prints none of them. Until it runs, the store works but its checkout answers `503`.

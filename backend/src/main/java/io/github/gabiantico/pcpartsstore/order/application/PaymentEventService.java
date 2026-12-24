@@ -1,0 +1,147 @@
+package io.github.gabiantico.pcpartsstore.order.application;
+
+import io.github.gabiantico.pcpartsstore.order.domain.Order;
+import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
+import io.github.gabiantico.pcpartsstore.order.domain.PaymentEventOutcome;
+import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
+import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Applies the events the orchestrator delivers about the store's payments (D-021). They come at least once and in
+ * any order: a repeat is dropped by its id, an old one changes nothing, a newer one moves the order forward, and
+ * when one contradicts the order the store asks the orchestrator for the payment.
+ */
+@Service
+public class PaymentEventService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentEventService.class);
+
+    /** The store's references: its order numbers (D-019). */
+    private static final Pattern REFERENCE = Pattern.compile("PCPS-(\\d{6,18})");
+
+    private final OrderRepository orders;
+    private final ReceivedPaymentEvents received;
+    private final OrderPayments payments;
+    private final PaymentGateway gateway;
+    private final Clock clock;
+    private final TransactionTemplate transaction;
+    private final TransactionTemplate readOnly;
+
+    PaymentEventService(
+            OrderRepository orders,
+            ReceivedPaymentEvents received,
+            OrderPayments payments,
+            PaymentGateway gateway,
+            Clock clock,
+            PlatformTransactionManager transactions) {
+        this.orders = orders;
+        this.received = received;
+        this.payments = payments;
+        this.gateway = gateway;
+        this.clock = clock;
+        this.transaction = new TransactionTemplate(transactions);
+        this.readOnly = new TransactionTemplate(transactions);
+        this.readOnly.setReadOnly(true);
+    }
+
+    /**
+     * Applies an event, at most once.
+     *
+     * @throws WebhooksUnavailableException when it cannot be applied now, so the orchestrator delivers it again:
+     *     nothing is kept
+     */
+    public void receive(ReceivedPaymentEvent event) {
+        if (Boolean.TRUE.equals(readOnly.execute(status -> received.contains(event.eventId())))) {
+            return; // A repeat.
+        }
+        var order = readOnly.execute(status -> orderFor(event));
+        if (order.isEmpty()) {
+            log.warn("Payment event {} ({}) is about no order of the store", event.eventId(), event.reference());
+            transaction.executeWithoutResult(
+                    status -> received.add(event, ReceivedPaymentEvents.NOT_OURS, clock.instant()));
+            return;
+        }
+        var id = order.get().id();
+        try {
+            var outcome = payments.change(id, current -> apply(current, event));
+            if (outcome == PaymentEventOutcome.CONFLICT) {
+                askAbout(id, event);
+            }
+        } catch (OptimisticLockingFailureException exception) {
+            // Another answer about the order was saved first; the next delivery applies this one on top of it.
+            throw WebhooksUnavailableException.tryLater("The order changed while the event was applied.");
+        }
+    }
+
+    private PaymentEventOutcome apply(Order order, ReceivedPaymentEvent event) {
+        var outcome = order.paymentEvent(
+                event.paymentId(), event.status(), event.statusReason(), event.number(), clock.instant());
+        if (!received.add(event, ReceivedPaymentEvents.outcome(outcome), clock.instant())) {
+            // The same event, delivered twice at once: the other delivery applies it.
+            throw new OptimisticLockingFailureException("Payment event " + event.eventId() + " is being applied");
+        }
+        log.info(
+                "Payment event {} #{} ({}) for {}: {}",
+                event.type(),
+                event.number(),
+                event.eventId(),
+                order.reference(),
+                outcome);
+        return outcome;
+    }
+
+    /**
+     * The order and its payment disagree: the payment as the orchestrator has it now is the truth. If the order still
+     * cannot follow it, a person has to look: the payment may hold money for an order that failed.
+     */
+    private void askAbout(UUID orderId, ReceivedPaymentEvent event) {
+        if (!(gateway.payment(event.paymentId()) instanceof Answered answered)) {
+            log.error(
+                    "Payment {} disagrees with its order, and the orchestrator could not be asked about it",
+                    event.paymentId());
+            return;
+        }
+        var followed = payments.change(
+                orderId,
+                current -> current.paymentAnswered(
+                                answered.paymentId(), answered.status(), answered.statusReason(), clock.instant())
+                        // Or the order already is where the payment says.
+                        || OrderStatus.forPayment(answered.status())
+                                .filter(status -> status == current.status())
+                                .isPresent());
+        if (!followed) {
+            log.error(
+                    "Payment {} is {} in the orchestrator, which its order cannot follow: look at it",
+                    answered.paymentId(),
+                    answered.status());
+        }
+    }
+
+    /**
+     * The order the event is about: by its payment, or by the reference while the order has not heard from the
+     * orchestrator yet. One for another amount, or already paid by another payment, is not this payment's order.
+     */
+    private Optional<Order> orderFor(ReceivedPaymentEvent event) {
+        var byPayment = orders.findByPayment(event.paymentId());
+        if (byPayment.isPresent()) {
+            return byPayment;
+        }
+        var matcher = event.reference() == null ? null : REFERENCE.matcher(event.reference());
+        if (matcher == null || !matcher.matches()) {
+            return Optional.empty();
+        }
+        return orders.findByNumber(Long.parseLong(matcher.group(1)))
+                .filter(order -> order.paymentId().isEmpty())
+                .filter(order -> order.total().equals(event.amount()));
+    }
+}

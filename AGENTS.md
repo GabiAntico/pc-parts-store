@@ -48,7 +48,7 @@ A small **online store of computer components** that takes its payments through 
 ├── scripts/
 │   ├── check-in-docker.sh    # CI checks inside containers (D-012)
 │   ├── fetch-orchestrator.sh # the orchestrator's source for Docker Compose
-│   └── setup-local-payments.sh # signs the store up as a merchant of the local orchestrator
+│   └── setup-local-payments.sh # connects the store to the local orchestrator: merchant and webhooks
 ├── docs/
 │   ├── PRODUCT.md            # what the store does: catalog, checkout, order lifecycle, webhooks
 │   └── DECISIONS.md          # decision log
@@ -86,7 +86,7 @@ The API serves its health at `/actuator/health/liveness` and `/actuator/health/r
 | `scripts/fetch-orchestrator.sh`          | Put the orchestrator's source at `ORCHESTRATOR_REF` in `.orchestrator/`    |
 | `docker compose up --build`              | Start PostgreSQL, the store (8070, API on 8090) and the orchestrator (API 8080, panel 8081) |
 | `docker compose down`                    | Stop everything; add `--volumes` to delete the data too                    |
-| `scripts/setup-local-payments.sh`        | Once, with Compose running: sign the store up in the local orchestrator; writes its keys into `.env` |
+| `scripts/setup-local-payments.sh`        | Once, with Compose running: sign the store up in the local orchestrator and send its webhooks to the backend; writes the keys and the webhook secret into `.env` |
 
 **Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
 
