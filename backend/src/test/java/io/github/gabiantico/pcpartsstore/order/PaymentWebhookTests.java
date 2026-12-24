@@ -12,8 +12,11 @@ import io.github.gabiantico.pcpartsstore.support.IntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -210,6 +213,26 @@ class PaymentWebhookTests {
         assertThat(orchestrator.received()).hasSize(1);
         assertThat(jdbc.queryForObject("select outcome from received_payment_events", String.class))
                 .isEqualTo("asked");
+    }
+
+    @Test
+    void events_of_one_order_delivered_at_the_same_time_are_all_taken() throws Exception {
+        // The orchestrator sends in parallel whatever is due, such as an order's whole story after an outage.
+        for (var round = 0; round < 5; round++) {
+            var id = place("approved");
+            var payment = paymentOf(id);
+            List<Callable<Api.Response>> deliveries = List.of(
+                    () -> deliver(payment, "Authorized", null, 1),
+                    () -> deliver(payment, "Captured", null, 2),
+                    () -> deliver(payment, "PartiallyRefunded", null, 3),
+                    () -> deliver(payment, "Refunded", null, 4));
+            try (var threads = Executors.newFixedThreadPool(deliveries.size())) {
+                for (var answer : threads.invokeAll(deliveries)) {
+                    assertThat(answer.get().status()).isEqualTo(204);
+                }
+            }
+            assertThat(status(id)).isEqualTo("refunded");
+        }
     }
 
     @Test

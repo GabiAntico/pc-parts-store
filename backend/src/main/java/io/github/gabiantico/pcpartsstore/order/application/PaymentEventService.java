@@ -29,6 +29,12 @@ public class PaymentEventService {
     /** The store's references: its order numbers (D-019). */
     private static final Pattern REFERENCE = Pattern.compile("PCPS-(\\d{6,18})");
 
+    /**
+     * The orchestrator sends in parallel whatever is due, so the events of one order can arrive together: each try,
+     * at least one of them is applied. With more than these, the last ones are delivered again.
+     */
+    private static final int TRIES = 5;
+
     private final OrderRepository orders;
     private final ReceivedPaymentEvents received;
     private final OrderPayments payments;
@@ -61,6 +67,20 @@ public class PaymentEventService {
      *     nothing is kept
      */
     public void receive(ReceivedPaymentEvent event) {
+        for (var attempt = 1; ; attempt++) {
+            try {
+                receiveOnce(event);
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                // Another answer about the order was saved first: this one goes on top of it.
+                if (attempt == TRIES) {
+                    throw WebhooksUnavailableException.tryLater("The order changed while the event was applied.");
+                }
+            }
+        }
+    }
+
+    private void receiveOnce(ReceivedPaymentEvent event) {
         if (Boolean.TRUE.equals(readOnly.execute(status -> received.contains(event.eventId())))) {
             return; // A repeat.
         }
@@ -72,14 +92,9 @@ public class PaymentEventService {
             return;
         }
         var id = order.get().id();
-        try {
-            var outcome = payments.change(id, current -> apply(current, event));
-            if (outcome == PaymentEventOutcome.CONFLICT) {
-                askAbout(id, event);
-            }
-        } catch (OptimisticLockingFailureException exception) {
-            // Another answer about the order was saved first; the next delivery applies this one on top of it.
-            throw WebhooksUnavailableException.tryLater("The order changed while the event was applied.");
+        var outcome = payments.change(id, current -> apply(current, event));
+        if (outcome == PaymentEventOutcome.CONFLICT) {
+            askAbout(id, event);
         }
     }
 
