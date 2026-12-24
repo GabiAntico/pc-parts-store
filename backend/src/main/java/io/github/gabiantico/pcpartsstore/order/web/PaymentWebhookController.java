@@ -59,6 +59,9 @@ class PaymentWebhookController {
         return ResponseEntity.noContent().build();
     }
 
+    /** The longest event type the inbox keeps (V4). */
+    private static final int MAX_TYPE = 40;
+
     private ReceivedPaymentEvent event(String id, String body) {
         WebhookEvent event;
         try {
@@ -66,11 +69,25 @@ class PaymentWebhookController {
         } catch (JacksonException exception) {
             throw new MalformedEventException();
         }
-        if (event.id() == null || !event.id().toString().equals(id) || event.data() == null || event.number() < 1) {
+        // Signed by the orchestrator, but still checked: an event the store cannot keep is a final 400, never a 500
+        // that the orchestrator would deliver again for a day.
+        if (event.id() == null
+                || !event.id().toString().equals(id)
+                || event.type() == null
+                || event.type().length() > MAX_TYPE
+                || event.number() < 1
+                || event.data() == null
+                || event.data().paymentId() == null) {
             throw new MalformedEventException();
         }
         var data = event.data();
         var status = PaymentStatus.fromOrchestrator(data.status()).orElseThrow(MalformedEventException::new);
+        Money amount;
+        try {
+            amount = new Money(data.amount(), data.currency());
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new MalformedEventException();
+        }
         return new ReceivedPaymentEvent(
                 event.id(),
                 event.type(),
@@ -79,7 +96,7 @@ class PaymentWebhookController {
                 data.reference(),
                 status,
                 data.statusReason(),
-                new Money(data.amount(), data.currency()));
+                amount);
     }
 
     /** The event, as the orchestrator sends it (its PaymentEventPayload): the fields the store reads. */

@@ -2,6 +2,7 @@ package io.github.gabiantico.pcpartsstore.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import io.github.gabiantico.pcpartsstore.order.application.CheckoutService;
 import io.github.gabiantico.pcpartsstore.support.Api;
 import io.github.gabiantico.pcpartsstore.support.FakeOrchestrator;
@@ -16,6 +17,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -238,18 +241,50 @@ class PaymentWebhookTests {
         assertThat(status(order)).isEqualTo("payment_pending");
     }
 
-    @Test
-    void a_signed_event_the_store_cannot_read_is_a_400() {
-        var unreadable = Delivery.signed(
-                UUID.randomUUID().toString(),
-                Instant.now().getEpochSecond(),
-                "{\"id\": 1}",
-                FakeOrchestrator.WEBHOOK_SECRET);
+    // Signed by the orchestrator, but not an event the store can keep: a final 400, never a 500 delivered again.
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "\"paymentId\":\"PAYMENT\"|\"paymentId\":null",
+                "\"currency\":\"ARS\"|\"currency\":null",
+                "\"currency\":\"ARS\"|\"currency\":\"pesos\"",
+                "\"amount\":AMOUNT,|\"amount\":-1,",
+                "\"status\":\"Authorized\"|\"status\":\"Teleported\"",
+                "\"type\":\"payment.authorized\"|\"type\":null",
+                "\"type\":\"payment.authorized\"|\"type\":\"payment.authorized.and.then.some.more.words\"",
+                "\"number\":2|\"number\":0",
+                "\"data\":{|\"other\":{",
+                "{\"id\":\"|{\"id\":\"not-a-uuid"
+            })
+    void a_signed_event_the_store_cannot_keep_is_a_final_400(String field, String broken) {
+        var order = place("timeout");
+        var payment = paymentOf(order);
+        var event = FakeOrchestrator.delivery(payment, "Authorized", null, 2, Instant.now())
+                .body()
+                .replace(payment.id.toString(), "PAYMENT")
+                .replace("\"amount\":" + payment.amount + ",", "\"amount\":AMOUNT,");
+        assertThat(event).contains(field);
+        var body = event.replace(field, broken)
+                .replace("PAYMENT", payment.id.toString())
+                .replace("AMOUNT", Long.toString(payment.amount));
+        String id = JsonPath.read(event, "$.id");
 
-        var response = deliver(unreadable);
+        var response =
+                deliver(Delivery.signed(id, Instant.now().getEpochSecond(), body, FakeOrchestrator.WEBHOOK_SECRET));
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.<String>json("$.code")).isEqualTo("webhook.malformed");
+        assertThat(status(order)).isEqualTo("payment_pending");
+    }
+
+    @Test
+    void a_signed_body_that_is_not_an_event_is_a_400() {
+        var unreadable = Delivery.signed(
+                UUID.randomUUID().toString(), Instant.now().getEpochSecond(), "[1, 2", FakeOrchestrator.WEBHOOK_SECRET);
+
+        assertThat(deliver(unreadable).status()).isEqualTo(400);
+        assertThat(deliver(unreadable).<String>json("$.code")).isEqualTo("webhook.malformed");
     }
 
     @Test
