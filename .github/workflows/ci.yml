@@ -24,6 +24,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # The store and the payment orchestrator in Docker Compose, with a browser (D-026).
+  e2e:
+    name: End to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: End-to-end tests
+        run: scripts/e2e.sh
+      - name: Screenshots of the failures
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-failures
+          path: e2e/test-results
+          if-no-files-found: ignore
+
   # One job for both applications, so the rulesets require a single check, as in the payment orchestrator.
   checks:
     name: Build, format and test

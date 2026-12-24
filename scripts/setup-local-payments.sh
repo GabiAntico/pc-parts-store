@@ -5,17 +5,19 @@
 # password into .env (which Git ignores), restarts the backend to read them, and prints no secret.
 #
 # Usage: scripts/setup-local-payments.sh
+#   ENV_FILE=<file> uses another settings file than .env, as scripts/e2e.sh does.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-if [[ ! -f .env ]]; then
-  echo "Create .env first: cp .env.example .env" >&2
+env_file="${ENV_FILE:-.env}"
+if [[ ! -f "$env_file" ]]; then
+  echo "Create $env_file first: cp .env.example $env_file" >&2
   exit 1
 fi
 
-port="$(sed -n 's/^ORCHESTRATOR_API_PORT=//p' .env | tail -n 1)"
+port="$(sed -n 's/^ORCHESTRATOR_API_PORT=//p' "$env_file" | tail -n 1)"
 api="http://127.0.0.1:${port:-8080}"
 # Another email signs up another merchant, as when trying the script again without deleting the data.
 email="${SETUP_EMAIL:-store@pcparts.example}"
@@ -42,9 +44,9 @@ field() {
   sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"
 }
 
-# The value of a setting in .env.
+# The value of a setting in the settings file.
 setting() {
-  sed -n "s/^$1=//p" .env | tail -n 1
+  sed -n "s/^$1=//p" "$env_file" | tail -n 1
 }
 
 changed=false
@@ -67,7 +69,7 @@ if [[ -z "$api_key" ]]; then
     echo "ORCHESTRATOR_API_KEY=$api_key"
     echo "ORCHESTRATOR_PANEL_EMAIL=$email"
     echo "ORCHESTRATOR_PANEL_PASSWORD=$password"
-  } >> .env
+  } >> "$env_file"
   echo "Signed the store up in the orchestrator."
   changed=true
 fi
@@ -87,7 +89,7 @@ if [[ -z "$(setting ORCHESTRATOR_WEBHOOK_SECRET)" ]]; then
     echo "The orchestrator's answer had no webhook secret." >&2
     exit 1
   fi
-  echo "ORCHESTRATOR_WEBHOOK_SECRET=$secret" >> .env
+  echo "ORCHESTRATOR_WEBHOOK_SECRET=$secret" >> "$env_file"
   echo "Sent the orchestrator's webhooks to the store."
   changed=true
 fi
@@ -98,6 +100,6 @@ if [[ "$changed" == false ]]; then
   exit 0
 fi
 
-docker compose up -d backend
+docker compose --env-file "$env_file" up -d backend
 echo "Done. The store pays through the local orchestrator and hears from it."
 echo "Its panel: http://localhost:8081, signed in with ORCHESTRATOR_PANEL_EMAIL and ORCHESTRATOR_PANEL_PASSWORD from .env."
