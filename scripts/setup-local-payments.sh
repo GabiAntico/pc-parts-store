@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Signs the store up as a merchant of the local orchestrator, and sends the orchestrator's webhooks to the store's
-# backend (D-016, D-019). Run it once, with `docker compose up` running. It writes the store's API key, the
-# webhook secret and a panel password into .env (which Git ignores), restarts the backend to read them, and
-# prints no secret.
+# Signs the store up as a merchant of the local orchestrator (D-016, D-019). Run it once, with `docker compose up`
+# running. It writes the store's API key and a panel password into .env (which Git ignores), restarts the backend
+# to read them, and prints no secret.
 #
 # Usage: scripts/setup-local-payments.sh
 set -euo pipefail
@@ -51,13 +50,8 @@ signed_up="$(call "sign-up" -X POST "$api/api/v1/auth/sign-up" -H 'Content-Type:
   -d "{\"merchantName\": \"PC Parts Store\", \"email\": \"$email\", \"password\": \"$password\"}")"
 api_key="$(printf '%s' "$signed_up" | field apiKey)"
 
-# The backend's address inside the Compose network: allowed because the orchestrator runs as Development there.
-endpoint="$(call "webhook endpoint" -X PUT "$api/api/v1/webhook-endpoint" -H "X-Api-Key: $api_key" -H 'Content-Type: application/json' \
-  -d '{"url": "http://backend:8080/api/v1/webhooks/payments"}')"
-secret="$(printf '%s' "$endpoint" | field secret)"
-
-if [[ -z "$api_key" || -z "$secret" ]]; then
-  echo "The orchestrator's answers had no API key or webhook secret." >&2
+if [[ -z "$api_key" ]]; then
+  echo "The orchestrator's answer had no API key." >&2
   exit 1
 fi
 
@@ -65,7 +59,6 @@ fi
   echo
   echo "# Written by scripts/setup-local-payments.sh: the store's merchant in the local orchestrator."
   echo "ORCHESTRATOR_API_KEY=$api_key"
-  echo "ORCHESTRATOR_WEBHOOK_SECRET=$secret"
   echo "ORCHESTRATOR_PANEL_EMAIL=$email"
   echo "ORCHESTRATOR_PANEL_PASSWORD=$password"
 } >> .env

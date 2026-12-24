@@ -22,7 +22,7 @@ docker compose up --build
 scripts/setup-local-payments.sh # once, in another terminal: the store signs up as a merchant of the orchestrator
 ```
 
-The last step writes the store's API key, its webhook secret and a password for the orchestrator's panel into `.env`, and prints none of them. Until it runs, the store works but its checkout answers `503`.
+The last step writes the store's API key and a password for the orchestrator's panel into `.env`, and prints none of them. Until it runs, the store works but its checkout answers `503`.
 
 | What| What                 | Where                                   |
 | -------------------- | --------------------------------------- |

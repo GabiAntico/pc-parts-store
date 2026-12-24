@@ -106,6 +106,30 @@ class OrderTests {
         assertThat(order.status()).isEqualTo(OrderStatus.PAYMENT_FAILED);
     }
 
+    // The store only authorizes: the money is captured or released when the order ships or is cancelled (PR 9).
+    // So an order that was never paid skips no step on an answer that says otherwise.
+    @ParameterizedTest
+    @CsvSource({"CAPTURED", "VOIDED", "EXPIRED"})
+    void a_payment_settled_before_the_order_was_paid_changes_nothing(PaymentStatus payment) {
+        var order = order();
+
+        assertThat(order.paymentAnswered(UUID.randomUUID(), payment, null, NOW)).isFalse();
+        assertThat(order.status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        assertThat(order.paymentId()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CAPTURED, SHIPPED", "VOIDED, CANCELLED", "EXPIRED, CANCELLED"})
+    void a_paid_order_moves_on_with_its_payment(PaymentStatus payment, OrderStatus expected) {
+        var order = order();
+        var paymentId = UUID.randomUUID();
+        order.paymentAnswered(paymentId, PaymentStatus.AUTHORIZED, null, NOW);
+
+        assertThat(order.paymentAnswered(paymentId, payment, null, NOW.plusSeconds(1)))
+                .isTrue();
+        assertThat(order.status()).isEqualTo(expected);
+    }
+
     @Test
     void a_payment_still_being_created_changes_nothing() {
         var order = order();
