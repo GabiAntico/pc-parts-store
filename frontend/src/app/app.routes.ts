@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { whenSignedIn, whenSignedOut } from './features/admin/admin-session';
 
 export const routes: Routes = [
   {
@@ -23,6 +24,31 @@ export const routes: Routes = [
     path: 'orders/:id',
     title: 'Your order',
     loadComponent: () => import('./features/checkout/order-page').then((m) => m.OrderPage),
+  },
+  {
+    path: 'admin/sign-in',
+    title: 'Sign in to the back office',
+    canActivate: [whenSignedOut],
+    loadComponent: () => import('./features/admin/sign-in-page').then((m) => m.SignInPage),
+  },
+  {
+    path: 'admin',
+    canActivate: [whenSignedIn],
+    loadComponent: () => import('./features/admin/admin-shell').then((m) => m.AdminShell),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'orders' },
+      {
+        path: 'orders',
+        title: 'Orders, back office',
+        loadComponent: () => import('./features/admin/orders-page').then((m) => m.OrdersPage),
+      },
+      {
+        path: 'orders/:id',
+        title: 'Order, back office',
+        loadComponent: () =>
+          import('./features/admin/order-detail-page').then((m) => m.OrderDetailPage),
+      },
+    ],
   },
   {
     path: '**',

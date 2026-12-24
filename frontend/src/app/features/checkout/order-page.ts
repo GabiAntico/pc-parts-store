@@ -114,6 +114,9 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
               Your order shipped
             </h1>
+            <p class="mt-3 text-zinc-700 dark:text-zinc-300">
+              The money held on your card was taken.
+            </p>
           }
           @case ('cancelled') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
@@ -125,11 +128,17 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
               Part of this order was refunded
             </h1>
+            <p class="mt-3 text-zinc-700 dark:text-zinc-300">
+              {{ current.refunded | money }} went back to your card.
+            </p>
           }
           @case ('refunded') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
               This order was refunded
             </h1>
+            <p class="mt-3 text-zinc-700 dark:text-zinc-300">
+              {{ current.refunded | money }} went back to your card.
+            </p>
           }
         }
         @if (following()) {

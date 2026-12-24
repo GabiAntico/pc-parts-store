@@ -89,6 +89,14 @@ describe('OrderPage', () => {
     );
   });
 
+  it('says how much went back to the card', async () => {
+    const harness = await open(
+      order({ status: 'partially_refunded', refunded: { amount: 1000050, currency: 'ARS' } }),
+    );
+
+    expect(text(harness.routeNativeElement)).toContain('$ 10.000,50 went back to your card.');
+  });
+
   it('tries an unanswered payment again with the order as it was placed', async () => {
     const harness = await open(order({ status: 'awaiting_payment', payment: null }));
     const button = harness.routeNativeElement!.querySelector<HTMLButtonElement>('section button')!;
