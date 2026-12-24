@@ -30,6 +30,8 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     /** Their lines are read in the same transaction, in one more query for the whole page. */
     Page<OrderEntity> findByStatus(OrderStatus status, Pageable page);
 
+    Page<OrderEntity> findByIdIn(Collection<UUID> ids, Pageable page);
+
     // The least recently asked about first, so orders that stay unanswered never keep newer ones waiting.
     @Query("""
             select o.id from OrderEntity o
