@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,6 +26,9 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
 
     @EntityGraph(attributePaths = "lines")
     Optional<OrderEntity> findWithLinesByNumber(long number);
+
+    /** Their lines are read in the same transaction, in one more query for the whole page. */
+    Page<OrderEntity> findByStatus(OrderStatus status, Pageable page);
 
     // The least recently asked about first, so orders that stay unanswered never keep newer ones waiting.
     @Query("""

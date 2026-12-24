@@ -5,8 +5,10 @@ import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
+import io.github.gabiantico.pcpartsstore.payment.application.OperationResult;
 import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
+import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.util.Optional;
@@ -20,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClient.RequestHeadersSpec;
 import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse;
 import org.springframework.web.client.RestClientException;
 
@@ -36,7 +39,8 @@ class OrchestratorPaymentGateway implements PaymentGateway {
     /** Answers that a later try may get past: a request timeout, too early, too many requests. */
     private static final Set<Integer> TRANSIENT = Set.of(408, 425, 429);
 
-    private static final String KEY_REUSED = "idempotency.key_reused";
+    /** Conflicts that end by themselves: the key or the payment is busy with another request. */
+    private static final Set<String> BUSY = Set.of("idempotency.key_in_use", "concurrency_conflict");
 
     private final boolean configured;
     private final RestClient http;
@@ -97,7 +101,8 @@ class OrchestratorPaymentGateway implements PaymentGateway {
                             ? Optional.<PaymentStatus>empty()
                             : PaymentStatus.fromOrchestrator(payment.status());
                     if (known.isPresent() && paymentId.equals(payment.id())) {
-                        return new Answered(payment.id(), known.get(), payment.statusReason());
+                        return new Answered(
+                                payment.id(), known.get(), payment.statusReason(), payment.refundedAmount());
                     }
                     return new Unanswered("unreadable_answer");
                 }
@@ -113,6 +118,68 @@ class OrchestratorPaymentGateway implements PaymentGateway {
         }
     }
 
+    @Override
+    public OperationResult capture(UUID paymentId) {
+        return operation(
+                "capture", paymentId, http.post().uri("/api/v1/payments/{id}/capture", paymentId), PaymentBody.class);
+    }
+
+    @Override
+    public OperationResult voidPayment(UUID paymentId) {
+        return operation(
+                "void", paymentId, http.post().uri("/api/v1/payments/{id}/void", paymentId), PaymentBody.class);
+    }
+
+    @Override
+    public OperationResult refund(UUID paymentId, Money amount, String idempotencyKey) {
+        var request = http.post()
+                .uri("/api/v1/payments/{id}/refunds", paymentId)
+                .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new CreateRefund(amount.amount(), amount.currency()));
+        return operation("refund", paymentId, request, RefundBody.class);
+    }
+
+    private static OperationResult operation(
+            String name, UUID paymentId, RequestHeadersSpec<?> request, Class<? extends OperationBody> type) {
+        try {
+            return request.exchange((sent, response) -> done(name, paymentId, response, type));
+        } catch (RestClientException exception) {
+            log.warn(
+                    "No answer from the orchestrator to the {} of payment {}: {}",
+                    name,
+                    paymentId,
+                    exception.getMessage());
+            return new OperationResult.Unanswered("no_answer");
+        }
+    }
+
+    private static OperationResult done(
+            String name, UUID paymentId, ConvertibleClientHttpResponse response, Class<? extends OperationBody> type)
+            throws IOException {
+        var code = response.getStatusCode().value();
+        if (response.getStatusCode().is2xxSuccessful()) {
+            var body = response.bodyTo(type);
+            var status =
+                    body == null ? Optional.<PaymentStatus>empty() : PaymentStatus.fromOrchestrator(body.statusNow());
+            if (status.isPresent() && paymentId.equals(body.payment())) {
+                return new OperationResult.Done(paymentId, status.get(), body.refundedSoFar());
+            }
+            log.error("The orchestrator answered the {} of payment {} with something unreadable", name, paymentId);
+            return new OperationResult.Unanswered("unreadable_answer");
+        }
+        if (code == 409 || code == 422) {
+            var problem = problemCode(response);
+            if (problem != null && !BUSY.contains(problem)) {
+                log.warn("The orchestrator refused the {} of payment {}: {}", name, paymentId, problem);
+                return new OperationResult.Rejected(problem);
+            }
+        }
+        // Anything else says nothing about the payment: a processor down, a wrong API key, too many requests.
+        log.warn("The orchestrator answered {} to the {} of payment {}", code, name, paymentId);
+        return new OperationResult.Unanswered("orchestrator_" + code);
+    }
+
     private static AuthorizationResult answer(ConvertibleClientHttpResponse response, String reference)
             throws IOException {
         var status = HttpStatus.resolve(response.getStatusCode().value());
@@ -121,7 +188,7 @@ class OrchestratorPaymentGateway implements PaymentGateway {
             if (payment != null && payment.id() != null) {
                 var known = PaymentStatus.fromOrchestrator(payment.status());
                 if (known.isPresent()) {
-                    return new Answered(payment.id(), known.get(), payment.statusReason());
+                    return new Answered(payment.id(), known.get(), payment.statusReason(), payment.refundedAmount());
                 }
             }
             log.error("The orchestrator answered the payment of {} with a payment the store cannot read", reference);
@@ -168,7 +235,52 @@ class OrchestratorPaymentGateway implements PaymentGateway {
     record CreatePayment(long amount, String currency, String paymentMethodToken, String reference) {}
 
     /** The fields of the orchestrator's payment that the store reads. */
-    record PaymentBody(UUID id, String status, String statusReason) {}
+    record PaymentBody(UUID id, String status, String statusReason, long refundedAmount) implements OperationBody {
+        @Override
+        public UUID payment() {
+            return id;
+        }
+
+        @Override
+        public String statusNow() {
+            return status;
+        }
+
+        @Override
+        public long refundedSoFar() {
+            return refundedAmount;
+        }
+    }
+
+    /** {@code POST /api/v1/payments/{id}/refunds}. */
+    record CreateRefund(long amount, String currency) {}
+
+    /** The fields of the orchestrator's refund that the store reads: the payment after it. */
+    record RefundBody(UUID paymentId, String paymentStatus, long paymentRefundedAmount) implements OperationBody {
+        @Override
+        public UUID payment() {
+            return paymentId;
+        }
+
+        @Override
+        public String statusNow() {
+            return paymentStatus;
+        }
+
+        @Override
+        public long refundedSoFar() {
+            return paymentRefundedAmount;
+        }
+    }
+
+    /** What the answers to a capture, a void and a refund have in common: the payment after it. */
+    private interface OperationBody {
+        UUID payment();
+
+        String statusNow();
+
+        long refundedSoFar();
+    }
 
     /** The field of the orchestrator's problem answers that the store reads. */
     record ProblemBody(String code) {}

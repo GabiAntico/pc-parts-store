@@ -10,6 +10,7 @@ import java.util.UUID;
  * @param eventId the same on every delivery of the event
  * @param number 1, 2, 3… per payment, in the order the changes happened
  * @param reference the store's order number, such as PCPS-001042, or null
+ * @param refundedAmount everything refunded from the payment so far, in minor units
  * @param amount the payment's amount
  */
 public record ReceivedPaymentEvent(
@@ -20,4 +21,5 @@ public record ReceivedPaymentEvent(
         String reference,
         PaymentStatus status,
         String statusReason,
+        long refundedAmount,
         Money amount) {}

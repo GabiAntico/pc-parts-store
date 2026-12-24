@@ -77,7 +77,8 @@ class PaymentWebhookController {
                 || event.type().length() > MAX_TYPE
                 || event.number() < 1
                 || event.data() == null
-                || event.data().paymentId() == null) {
+                || event.data().paymentId() == null
+                || event.data().refundedAmount() < 0) {
             throw new MalformedEventException();
         }
         var data = event.data();
@@ -96,13 +97,21 @@ class PaymentWebhookController {
                 data.reference(),
                 status,
                 data.statusReason(),
+                data.refundedAmount(),
                 amount);
     }
 
     /** The event, as the orchestrator sends it (its PaymentEventPayload): the fields the store reads. */
     record WebhookEvent(UUID id, String type, int number, Instant occurredAt, Data data) {}
 
-    record Data(UUID paymentId, String reference, String status, long amount, String currency, String statusReason) {}
+    record Data(
+            UUID paymentId,
+            String reference,
+            String status,
+            long amount,
+            String currency,
+            long refundedAmount,
+            String statusReason) {}
 
     static final class InvalidSignatureException extends UnauthorizedException {
         InvalidSignatureException() {

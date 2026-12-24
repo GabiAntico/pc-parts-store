@@ -19,6 +19,9 @@ public interface OrderRepository {
     /** The order with this number, such as 1042 for PCPS-001042. */
     Optional<Order> findByNumber(long number);
 
+    /** A page of orders, newest first: all of them, or those in one status. */
+    OrderPage page(Optional<OrderStatus> status, int page, int size);
+
     /** The ids of up to {@code limit} orders in one of {@code statuses} that have not changed since {@code before}, oldest first. */
     List<UUID> waitingSince(Set<OrderStatus> statuses, Instant before, int limit);
 

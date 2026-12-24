@@ -70,6 +70,9 @@ class OrderEntity {
     @Column(name = "payment_status_reason")
     private String paymentStatusReason;
 
+    @Column(name = "refunded_amount")
+    private long refundedAmount;
+
     @Column(name = "payment_event_number")
     private int paymentEventNumber;
 
@@ -118,6 +121,7 @@ class OrderEntity {
         paymentId = order.paymentId().orElse(null);
         paymentStatus = order.paymentStatus().orElse(null);
         paymentStatusReason = order.paymentStatusReason().orElse(null);
+        refundedAmount = order.refunded().amount();
         paymentEventNumber = order.paymentEventNumber();
         updatedAt = order.updatedAt();
     }
@@ -135,6 +139,7 @@ class OrderEntity {
                 paymentId,
                 paymentStatus,
                 paymentStatusReason,
+                refundedAmount,
                 paymentEventNumber,
                 updatedAt);
     }

@@ -1,5 +1,6 @@
 package io.github.gabiantico.pcpartsstore.order.infrastructure;
 
+import io.github.gabiantico.pcpartsstore.order.application.OrderPage;
 import io.github.gabiantico.pcpartsstore.order.application.OrderRepository;
 import io.github.gabiantico.pcpartsstore.order.domain.Order;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
@@ -9,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -33,6 +36,14 @@ class JpaOrderRepository implements OrderRepository {
     @Override
     public Optional<Order> findByNumber(long number) {
         return orders.findWithLinesByNumber(number).map(OrderEntity::toDomain);
+    }
+
+    @Override
+    public OrderPage page(Optional<OrderStatus> status, int page, int size) {
+        var request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "number"));
+        var found = status.map(wanted -> orders.findByStatus(wanted, request)).orElseGet(() -> orders.findAll(request));
+        return new OrderPage(
+                found.getContent().stream().map(OrderEntity::toDomain).toList(), page, size, found.getTotalElements());
     }
 
     @Override

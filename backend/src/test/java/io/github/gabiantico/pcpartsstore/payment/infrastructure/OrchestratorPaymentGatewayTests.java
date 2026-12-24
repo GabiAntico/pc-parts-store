@@ -6,11 +6,15 @@ import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationReques
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
+import io.github.gabiantico.pcpartsstore.payment.application.OperationResult;
+import io.github.gabiantico.pcpartsstore.payment.application.OperationResult.Done;
+import io.github.gabiantico.pcpartsstore.payment.application.OperationResult.Rejected;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import io.github.gabiantico.pcpartsstore.support.FakeOrchestrator;
 import java.net.URI;
 import java.time.Duration;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +127,68 @@ class OrchestratorPaymentGatewayTests {
         orchestrator.answerWith(422);
 
         assertThat(gateway.authorize(REQUEST)).isEqualTo(new Refused("orchestrator_422"));
+    }
+
+    @Test
+    void captures_voids_and_refunds_a_payment() {
+        var captured = authorized("captured");
+        var voided = authorized("voided");
+
+        assertThat(gateway.capture(captured)).isEqualTo(new Done(captured, PaymentStatus.CAPTURED, 0));
+        assertThat(gateway.voidPayment(voided)).isEqualTo(new Done(voided, PaymentStatus.VOIDED, 0));
+        assertThat(gateway.refund(captured, new Money(100, "ARS"), "refund-1"))
+                .isEqualTo(new Done(captured, PaymentStatus.PARTIALLY_REFUNDED, 100));
+
+        var sent = orchestrator.received().getLast();
+        assertThat(sent.path()).isEqualTo("/api/v1/payments/" + captured + "/refunds");
+        assertThat(sent.idempotencyKey()).isEqualTo("refund-1");
+        assertThat(sent.<Integer>json("$.amount")).isEqualTo(100);
+        assertThat(sent.<String>json("$.currency")).isEqualTo("ARS");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "409, payment.invalid_transition",
+        "409, payment.authorization_expired",
+        "422, payment.refund_exceeds_captured_amount",
+        "422, idempotency.key_reused"
+    })
+    void a_broken_rule_rejects_the_operation(int status, String code) {
+        orchestrator.answerWith(status, code);
+
+        assertThat(gateway.refund(UUID.randomUUID(), new Money(100, "ARS"), "key"))
+                .isEqualTo(new Rejected(code));
+    }
+
+    // Down, busy, or refusing the store itself: none of them says whether the payment changed.
+    @ParameterizedTest
+    @CsvSource({
+        "503, processor_unavailable",
+        "409, idempotency.key_in_use",
+        "409, concurrency_conflict",
+        "409,",
+        "401,",
+        "404,",
+        "429,",
+        "500,"
+    })
+    void any_other_answer_leaves_the_operation_unconfirmed(int status, String code) {
+        orchestrator.answerWith(status, code);
+
+        assertThat(gateway.capture(UUID.randomUUID())).isInstanceOf(OperationResult.Unanswered.class);
+    }
+
+    @Test
+    void an_operation_answered_too_late_is_unconfirmed() {
+        var payment = authorized("late");
+        orchestrator.answerAfter(Duration.ofSeconds(2));
+
+        assertThat(gateway.capture(payment)).isInstanceOf(OperationResult.Unanswered.class);
+    }
+
+    private UUID authorized(String key) {
+        var request = new AuthorizationRequest(REQUEST.amount(), "tok_approved", REQUEST.reference(), key);
+        return ((Answered) gateway.authorize(request)).paymentId();
     }
 
     @Test

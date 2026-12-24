@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.order.domain.Order;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderLine;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
+import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,8 +18,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Changes an order's payment in a transaction of its own, whoever learned about it: the checkout, a webhook or
- * the job that asks again (D-019, D-021). An order that fails or is cancelled gives its stock back in the same
+ * Changes an order's payment in a transaction of its own, whoever learned about it: the checkout, a webhook,
+ * the job that asks again or the back office (D-019, D-021, D-023). An order that fails or is cancelled gives its stock back in the same
  * transaction.
  */
 @Component
@@ -69,6 +70,7 @@ class OrderPayments {
             Optional<UUID> paymentId,
             Optional<PaymentStatus> paymentStatus,
             Optional<String> reason,
+            Money refunded,
             int eventNumber) {
 
         static State of(Order order) {
@@ -77,6 +79,7 @@ class OrderPayments {
                     order.paymentId(),
                     order.paymentStatus(),
                     order.paymentStatusReason(),
+                    order.refunded(),
                     order.paymentEventNumber());
         }
     }

@@ -3,6 +3,7 @@ package io.github.gabiantico.pcpartsstore.support;
 import java.net.HttpCookie;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
@@ -18,7 +19,7 @@ public final class BackOffice {
     private static final AtomicInteger ADDRESSES = new AtomicInteger();
 
     private final Api api;
-    private final Map<String, String> cookies = new LinkedHashMap<>();
+    private final Map<String, String> cookies = new ConcurrentHashMap<>();
 
     // An address of its own, so one test's failed sign-ins never count against another's.
     private final String address = "203.0.113." + ADDRESSES.incrementAndGet();
@@ -48,6 +49,10 @@ public final class BackOffice {
 
     public Api.Response post(String path, String json) {
         return send("POST", path, json, csrf());
+    }
+
+    public Api.Response put(String path, String json) {
+        return send("PUT", path, json, csrf());
     }
 
     public Api.Response delete(String path) {

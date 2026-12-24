@@ -308,3 +308,24 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **HTTP Basic:** the browser would keep the password and send it on every request, with no way to sign out.
   - **Sessions in PostgreSQL (Spring Session):** they would survive a restart, for two more tables and a dependency. Signing in again is cheap for one admin.
   - **Hashing the password (BCrypt):** it protects a stored password that leaks; this one is in the environment as it is, so the hash would sit next to it.
+
+## D-023 — The back office's orders: the payment first, then the order
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** `/api/v1/admin/orders` lists the orders (newest first, by status, a page at a time), shows one with what can be done with it, and does it:
+
+  | Action                                              | Payment | Allowed on            | Already done  |
+  | --------------------------------------------------- | ------- | --------------------- | ------------- |
+  | `POST /{id}/ship`                                   | capture | a paid order          | the order, 200 |
+  | `POST /{id}/cancel`                                 | void    | a paid order          | the order, 200 |
+  | `PUT /{id}/refunds/{refundId}` with `amount`        | refund  | a shipped order       | the order, 200 |
+
+  - **The orchestrator acts first, and the order follows its payment** through the same code as the checkout and the webhooks (`OrderPayments`). The webhook of the same change finds it done and changes nothing.
+  - **Sending an action again never does it twice.** Capturing and voiding can only happen once. A refund has an id its caller chooses, like an order's (D-019), and its idempotency key is `refund-{orderId}-{refundId}`; the same id with another amount is `409 order.refund_exists`.
+  - **When the orchestrator refuses** (`409 order.payment_rejected`), the store reads the payment and follows it before answering. So an action whose answer was lost is found done on the next try, and an order whose authorization expired ends cancelled.
+  - **When nobody confirms** (a timeout, a processor down, a rejected API key), it is `503 order.payment_unavailable`, and nothing is assumed: the admin sends it again.
+  - **The orchestrator decides how much can be refunded** (`409 order.refund_too_large`). The order keeps what was given back so far (`refunded_amount`), which comes with every answer and webhook about its payment, and only grows.
+- **Rejected alternatives:**
+  - **Changing the order first and capturing in the background:** the order would say "shipped" while the capture can still be refused.
+  - **A table of refunds in the store:** a copy of what the orchestrator keeps and lists. The total is all the store's pages need.
+  - **Checking the amount in the store too:** repeating the last refund would find nothing left and fail, though that refund is the one that was done.
