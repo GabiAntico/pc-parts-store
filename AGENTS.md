@@ -46,6 +46,7 @@ A small **online store of computer components** that takes its payments through 
 ├── compose.yaml              # the local environment: PostgreSQL, the store and the orchestrator (D-016)
 ├── compose/                  # files the local environment mounts (the database init script)
 ├── e2e/                      # end-to-end tests (Playwright) of the store with the orchestrator (D-026)
+├── render.yaml               # the public demo on Render: two Docker web services (D-027)
 ├── scripts/
 │   ├── check-in-docker.sh    # CI checks inside containers (D-012)
 │   ├── e2e.sh                # end-to-end tests in an environment of their own (D-026)

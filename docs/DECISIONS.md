@@ -372,3 +372,16 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Rejected alternatives:**
   - **Tests against the API only:** quicker, but the order page that updates itself, the session cookie and the CSRF token would stay untested together.
   - **Starting the applications from the tests with Testcontainers:** a second description of the environment that Compose already describes.
+
+## D-027 — The public demo on Render and Neon
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **Render Blueprint (`render.yaml`):** the API and the frontend as two free Docker web services in the Virginia region, built from the Dockerfiles that CI and the end-to-end tests use, and deployed from `main`. The database is on Neon's free plan, next to them. The payments go to the orchestrator's own demo, where the store is one more merchant.
+  - **The frontend's nginx forwards `/api` to the API's public address** (`API_UPSTREAM`), as it does locally (D-015), so the browser still talks to one origin. Over https it checks the certificate, and it sends the API's own name as `Host`, because Render finds the service by it.
+  - **The owner enters the secrets in Render's dashboard;** Render makes up the admin's password. The webhook secret is not in the Blueprint: it exists only once the API has an address, and the store refuses to start with one that is not a secret.
+  - **The API's image carries an AOT cache** (Java 25): the classes loaded and linked by one start at build time, without a database. On the free plan's tenth of a CPU, the start goes from 95 to 54 seconds, which is what a visitor waits when the demo sleeps. It needs the same JVM and collector at build time and at run time, so both are fixed in the Dockerfile.
+- **Rejected alternatives:**
+  - **The frontend as a Render static site,** as the plan first said: it would not sleep, but Render does not document that a rewrite to another service forwards every method, the body and the cookies, which the checkout and the back office need. The address would also have to be written in the repository. nginx is what the tests cover.
+  - **The browser calling the API at its own address:** it needs CORS and cookies across sites, against D-015 and D-022.
+  - **A GraalVM native image:** it starts in a moment, but the build is slow and needs hints for reflection. The cache is one command.
