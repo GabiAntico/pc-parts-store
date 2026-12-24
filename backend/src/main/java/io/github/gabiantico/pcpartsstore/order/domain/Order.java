@@ -26,6 +26,7 @@ public final class Order {
     private UUID paymentId;
     private PaymentStatus paymentStatus;
     private String paymentStatusReason;
+    private int paymentEventNumber;
     private Instant updatedAt;
 
     private Order(
@@ -77,19 +78,21 @@ public final class Order {
             UUID paymentId,
             PaymentStatus paymentStatus,
             String paymentStatusReason,
+            int paymentEventNumber,
             Instant updatedAt) {
         var order = new Order(id, number, customer, shippingAddress, lines, paymentMethodToken, createdAt);
         order.status = Objects.requireNonNull(status);
         order.paymentId = paymentId;
         order.paymentStatus = paymentStatus;
         order.paymentStatusReason = paymentStatusReason;
+        order.paymentEventNumber = paymentEventNumber;
         order.updatedAt = Objects.requireNonNull(updatedAt);
         return order;
     }
 
     /**
-     * Applies what the orchestrator says about the order's payment. A status the order cannot move to, such as an
-     * older one arriving late, changes nothing.
+     * Applies what the orchestrator says about the order's payment, moving the order forward to it, even past steps
+     * whose news has not arrived. A status behind the order, such as an older one arriving late, changes nothing.
      *
      * @return whether the order changed
      * @throws IllegalStateException for another payment than the order's: an order has one payment
@@ -99,7 +102,8 @@ public final class Order {
             throw new IllegalStateException("Order " + id + " is paid by " + this.paymentId + ", not " + paymentId);
         }
         var next = OrderStatus.forPayment(status);
-        if (next.isEmpty() || !this.status.canMoveTo(next.get())) {
+        // Forward only, but as far as the payment went: news of a step in between may be late, or never come.
+        if (next.isEmpty() || !this.status.canReach(next.get())) {
             return false;
         }
         this.status = next.get();
@@ -108,6 +112,35 @@ public final class Order {
         this.paymentStatusReason = reason;
         this.updatedAt = now;
         return true;
+    }
+
+    /**
+     * Applies an event the orchestrator sent about the order's payment (a webhook). Events come at least once and
+     * in any order; each has a number, 1, 2, 3… per payment, in the order the changes happened.
+     *
+     * @throws IllegalStateException for another payment than the order's
+     */
+    public PaymentEventOutcome paymentEvent(
+            UUID paymentId, PaymentStatus status, String reason, int number, Instant now) {
+        if (number <= paymentEventNumber) {
+            return PaymentEventOutcome.ALREADY_KNOWN;
+        }
+        if (paymentAnswered(paymentId, status, reason, now)) {
+            paymentEventNumber = number;
+            return PaymentEventOutcome.APPLIED;
+        }
+        var target = OrderStatus.forPayment(status);
+        if (target.isEmpty()
+                || status == paymentStatus
+                || target.get() == this.status
+                || target.get().canReach(this.status)) {
+            // Old news: the payment is still being created, or the order is there or past it already, as it learned
+            // from the orchestrator's answer to the checkout or from a later event.
+            paymentEventNumber = number;
+            return PaymentEventOutcome.ALREADY_KNOWN;
+        }
+        // Neither ahead of the order nor behind it: the order and its payment disagree.
+        return PaymentEventOutcome.CONFLICT;
     }
 
     /**
@@ -189,6 +222,11 @@ public final class Order {
 
     public Optional<PaymentStatus> paymentStatus() {
         return Optional.ofNullable(paymentStatus);
+    }
+
+    /** The number of the last event about the payment that the order applied; 0 before any. */
+    public int paymentEventNumber() {
+        return paymentEventNumber;
     }
 
     public Optional<String> paymentStatusReason() {

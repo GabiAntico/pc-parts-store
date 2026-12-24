@@ -6,13 +6,19 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * The payment orchestrator's {@code POST /api/v1/payments} over real HTTP, for the tests: it creates a payment per
@@ -24,6 +30,9 @@ public final class FakeOrchestrator implements AutoCloseable {
     /** Not a real key, and does not look like one. */
     public static final String API_KEY = "test-api-key";
 
+    /** The secret its webhooks are signed with: 32 bytes of 0x01, in base64 after whsec_. Not a real secret. */
+    public static final String WEBHOOK_SECRET = "whsec_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
     /** What the store sent. */
     public record Received(String apiKey, String idempotencyKey, String body) {
         public <T> T json(String path) {
@@ -33,7 +42,7 @@ public final class FakeOrchestrator implements AutoCloseable {
 
     private final HttpServer server;
     private final List<Received> received = new CopyOnWriteArrayList<>();
-    private final Map<String, String> payments = new ConcurrentHashMap<>();
+    private final Map<String, Payment> payments = new ConcurrentHashMap<>();
     private volatile Integer answerStatus;
     private volatile String answerCode;
     private volatile Duration delay = Duration.ZERO;
@@ -121,36 +130,151 @@ public final class FakeOrchestrator implements AutoCloseable {
                 exchange.getResponseBody().write(problem);
                 return;
             }
+            if ("GET".equals(exchange.getRequestMethod())) {
+                // GET /api/v1/payments/{id}: the payment as it is now.
+                var id = exchange.getRequestURI().getPath().substring("/api/v1/payments/".length());
+                var found = payments.values().stream()
+                        .filter(each -> each.id.toString().equals(id))
+                        .findFirst();
+                if (found.isEmpty()) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                send(exchange, 200, found.get().json());
+                return;
+            }
+            // A repeat of a key answers with the payment as it is now, as the orchestrator does.
             var payment = payments.computeIfAbsent(key, ignored -> payment(body));
             sleep(delay);
-            var bytes = payment.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(201, bytes.length);
-            exchange.getResponseBody().write(bytes);
+            send(exchange, 201, payment.json());
         }
     }
 
+    private static void send(HttpExchange exchange, int status, String json) throws IOException {
+        var bytes = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+    }
+
+    /** A payment the fake created, with its status as it is now. */
+    public static final class Payment {
+        public final UUID id = UUID.randomUUID();
+        public final String reference;
+        public final long amount;
+        public final String currency;
+        private volatile String status;
+        private volatile String reason;
+
+        public Payment(String reference, long amount, String currency, String status, String reason) {
+            this.reference = reference;
+            this.amount = amount;
+            this.currency = currency;
+            this.status = status;
+            this.reason = reason;
+        }
+
+        public String status() {
+            return status;
+        }
+
+        public String reason() {
+            return reason;
+        }
+
+        String json() {
+            return """
+                    {"id": "%s", "reference": "%s", "amount": %d, "currency": "%s", "status": "%s", "statusReason": %s,
+                     "processor": "alpha", "attempts": [], "refunds": []}
+                    """.formatted(
+                            id, reference, amount, currency, status, reason == null ? "null" : "\"" + reason + "\"");
+        }
+    }
+
+    /** Keeps a payment the tests made, so it can be asked about (GET). */
+    public void keep(Payment payment) {
+        payments.put("kept-" + payment.id, payment);
+    }
+
+    /** The payment created for an idempotency key, if any. */
+    public Payment paymentFor(String idempotencyKey) {
+        return payments.get(idempotencyKey);
+    }
+
+    /** Changes a payment's status, as the orchestrator's own jobs do (a timeout resolved, an authorization expired). */
+    public void settle(Payment payment, String status, String reason) {
+        payment.status = status;
+        payment.reason = reason;
+    }
+
     // The orchestrator's simulated processors decide by token (its docs/PRODUCT.md).
-    private static String payment(String request) {
+    private static Payment payment(String request) {
         String token = JsonPath.read(request, "$.paymentMethodToken");
         var outcome = switch (token) {
-            case "tok_declined_insufficient_funds" -> new String[] {"Declined", "\"insufficient_funds\""};
-            case "tok_declined_card_blocked" -> new String[] {"Declined", "\"card_blocked\""};
-            case "tok_processor_unavailable" -> new String[] {"Failed", "\"processor_unavailable\""};
-            case "tok_processor_timeout" -> new String[] {"Unknown", "\"processor_timeout\""};
-            default -> new String[] {"Authorized", "null"};
+            case "tok_declined_insufficient_funds" -> new String[] {"Declined", "insufficient_funds"};
+            case "tok_declined_card_blocked" -> new String[] {"Declined", "card_blocked"};
+            case "tok_processor_unavailable" -> new String[] {"Failed", "processor_unavailable"};
+            case "tok_processor_timeout" -> new String[] {"Unknown", "processor_timeout"};
+            default -> new String[] {"Authorized", null};
         };
         long amount = ((Number) JsonPath.read(request, "$.amount")).longValue();
-        return """
-                {"id": "%s", "reference": "%s", "amount": %d, "currency": "%s", "status": "%s", "statusReason": %s,
-                 "processor": "alpha", "attempts": [], "refunds": []}
-                """.formatted(
-                        UUID.randomUUID(),
-                        JsonPath.read(request, "$.reference"),
-                        amount,
-                        JsonPath.read(request, "$.currency"),
-                        outcome[0],
-                        outcome[1]);
+        return new Payment(
+                JsonPath.read(request, "$.reference"),
+                amount,
+                JsonPath.read(request, "$.currency"),
+                outcome[0],
+                outcome[1]);
+    }
+
+    /**
+     * A webhook delivery of an event about {@code payment}, signed with {@link #WEBHOOK_SECRET} as the orchestrator
+     * signs it: its headers and its body.
+     */
+    public static Delivery delivery(Payment payment, String status, String reason, int number, Instant signedAt) {
+        var eventId = UUID.randomUUID();
+        var type = "payment." + status.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+        var body = """
+                {"id":"%s","type":"%s","number":%d,"occurredAt":"%s","data":{"paymentId":"%s","reference":"%s","status":"%s","amount":%d,"currency":"%s","refundedAmount":0,"statusReason":%s,"processor":"alpha"}}""".formatted(
+                        eventId,
+                        type,
+                        number,
+                        signedAt,
+                        payment.id,
+                        payment.reference,
+                        status,
+                        payment.amount,
+                        payment.currency,
+                        reason == null ? "null" : "\"" + reason + "\"");
+        return Delivery.signed(eventId.toString(), signedAt.getEpochSecond(), body, WEBHOOK_SECRET);
+    }
+
+    /** A webhook delivery: what the orchestrator sends to the store. */
+    public record Delivery(String id, String timestamp, String signature, String body) {
+
+        public static Delivery signed(String id, long timestamp, String body, String secret) {
+            try {
+                var mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(
+                        Base64.getDecoder().decode(secret.substring("whsec_".length())), "HmacSHA256"));
+                var signed = mac.doFinal((id + "." + timestamp + "." + body).getBytes(StandardCharsets.UTF_8));
+                return new Delivery(
+                        id,
+                        Long.toString(timestamp),
+                        "v1," + Base64.getEncoder().encodeToString(signed),
+                        body);
+            } catch (GeneralSecurityException exception) {
+                throw new IllegalStateException(exception);
+            }
+        }
+
+        public Map<String, String> headers() {
+            return Map.of("webhook-id", id, "webhook-timestamp", timestamp, "webhook-signature", signature);
+        }
+
+        /** The same delivery with another body, its signature kept: as if changed on the way. */
+        public Delivery withBody(String other) {
+            return new Delivery(id, timestamp, signature, other);
+        }
     }
 
     private static void sleep(Duration delay) {

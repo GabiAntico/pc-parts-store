@@ -1,6 +1,7 @@
 package io.github.gabiantico.pcpartsstore.order.domain;
 
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
+import java.util.ArrayDeque;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +32,22 @@ public enum OrderStatus {
     /** Whether an order can move from this status to {@code next}: never back, never sideways. */
     public boolean canMoveTo(OrderStatus next) {
         return NEXT.getOrDefault(this, Set.of()).contains(next);
+    }
+
+    /** Whether an order can get from this status to {@code target}, in one step or more. */
+    public boolean canReach(OrderStatus target) {
+        var seen = EnumSet.noneOf(OrderStatus.class);
+        var next = new ArrayDeque<>(NEXT.getOrDefault(this, Set.of()));
+        while (!next.isEmpty()) {
+            var status = next.pop();
+            if (status == target) {
+                return true;
+            }
+            if (seen.add(status)) {
+                next.addAll(NEXT.getOrDefault(status, Set.of()));
+            }
+        }
+        return false;
     }
 
     /** The order's status for its payment's status; empty for a payment still being created. */

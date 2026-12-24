@@ -22,6 +22,9 @@ public class FakeOrchestratorConfiguration {
             registry.add("store.orchestrator.base-url", orchestrator::baseUrl);
             registry.add("store.orchestrator.api-key", () -> FakeOrchestrator.API_KEY);
             registry.add("store.orchestrator.read-timeout", () -> READ_TIMEOUT);
+            registry.add("store.orchestrator.webhook-secret", () -> FakeOrchestrator.WEBHOOK_SECRET);
+            // The tests run it themselves: a schedule would change orders under them.
+            registry.add("store.payments.ask-again.enabled", () -> "false");
         };
     }
 }

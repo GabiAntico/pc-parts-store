@@ -31,7 +31,11 @@ class OrchestratorPaymentGatewayTests {
         return new OrchestratorPaymentGateway(
                 RestClient.builder(),
                 new OrchestratorProperties(
-                        URI.create(orchestrator.baseUrl()), apiKey, Duration.ofSeconds(1), Duration.ofSeconds(1)));
+                        URI.create(orchestrator.baseUrl()),
+                        apiKey,
+                        Duration.ofSeconds(1),
+                        Duration.ofSeconds(1),
+                        null));
     }
 
     @BeforeEach
@@ -133,7 +137,7 @@ class OrchestratorPaymentGatewayTests {
         var unreachable = new OrchestratorPaymentGateway(
                 RestClient.builder(),
                 new OrchestratorProperties(
-                        URI.create("http://127.0.0.1:9"), "key", Duration.ofSeconds(1), Duration.ofSeconds(1)));
+                        URI.create("http://127.0.0.1:9"), "key", Duration.ofSeconds(1), Duration.ofSeconds(1), null));
 
         assertThat(unreachable.authorize(REQUEST)).isEqualTo(new Unanswered("no_answer"));
     }
@@ -151,7 +155,7 @@ class OrchestratorPaymentGatewayTests {
     @Test
     void its_settings_never_show_the_api_key() {
         var properties = new OrchestratorProperties(
-                URI.create("http://orchestrator"), "a-key", Duration.ofSeconds(1), Duration.ofSeconds(1));
+                URI.create("http://orchestrator"), "a-key", Duration.ofSeconds(1), Duration.ofSeconds(1), null);
 
         assertThat(properties.toString()).doesNotContain("a-key").contains("(set)");
     }

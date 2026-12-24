@@ -262,3 +262,32 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **An id chosen when "Place order" is pressed:** a retry after a lost answer would be a new order and a second charge.
   - **Emptying the cart before the answer:** a failed payment would leave the customer with nothing to try again with.
   - **Keeping the customer's details in `localStorage` for next time:** personal data kept on a shared computer, for a store with no accounts.
+
+## D-021 — Webhooks: verified, applied once, in any order; and a job that asks again
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **`POST /api/v1/webhooks/payments`** receives the orchestrator's events. The signature is checked as Standard Webhooks says:
+    - HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the bytes after `whsec_` of `ORCHESTRATOR_WEBHOOK_SECRET`;
+    - any of the `v1,` signatures in the header may match;
+    - compared as base64 text in constant time, so each signature has one spelling;
+    - the timestamp must be within five minutes of now, either way.
+
+    A delivery that fails these is `401` with `webhook.invalid_signature`; an event the store cannot read, `400` with `webhook.malformed`; without the secret, `503` with `webhook.not_configured`. A valid one is `204`.
+  - **Each event is applied once.** Its id goes into `received_payment_events`, in the transaction that applies it, with what it did: `applied`, `already_known`, `asked`, `conflict` or `not_ours`. A repeat finds it there and is acknowledged.
+  - **The order an event is about:**
+    - by its payment;
+    - or, while the order has not heard from the orchestrator (its answer was lost), by the reference, the order number, when the amount is the order's total.
+
+    Anything else is `not_ours`: kept, acknowledged, and logged.
+  - **Events in any order.** The order keeps the number of the last event it applied. An older event, or one whose status the order is at or past, changes nothing. A newer one moves the order forward to it, even past a step whose event has not arrived: the orchestrator's payment is the truth, and the order still never moves back (`OrderStatus.canReach`). An event the order can neither follow nor has passed is a **conflict**, such as an authorized payment for an order whose payment failed. The store then asks the orchestrator for the payment (`GET /api/v1/payments/{id}`):
+    - if the orchestrator cannot answer, the event is not kept and the webhook answers `503 webhook.try_later`, so it is delivered again;
+    - if the order can follow the answer (or is there already), it does, and the event is kept as `asked`;
+    - if not, the event is kept as `conflict` and an error is logged for a person: money may be held for a failed order. Voiding such an authorization belongs to the back office (PR 9).
+  - **Stock goes back** when an order fails or is cancelled, whoever learned of it: the checkout, a webhook or the job (`OrderPayments`).
+  - **A job asks again.** Every minute (`store.payments.ask-again.every`), it picks up to 20 orders awaiting an answer, or with an unknown payment, that have not changed for a minute, the least recently asked about first (`payment_asked_at`, bumped on every question). An order that stays unanswered is not saved, so without it the same oldest orders would be picked on every run. For each one it sends the same authorization with the same key, which creates the payment or returns it as it is now. One order's trouble is logged and never stops the others. The tests turn the schedule off and call it themselves.
+  - **`scripts/setup-local-payments.sh`** now also sends the orchestrator's webhooks to `http://backend:8080/api/v1/webhooks/payments`, and writes the secret into `.env`. The secret is shown only when the endpoint is created, so a lost one means starting over.
+- **Rejected alternatives:**
+  - **Applying only the next event in sequence, holding the others:** an event lost for good (dead after its retries) would hold the order forever.
+  - **Asking the orchestrator on every event:** one more call per event, when the event already says what the call would.
+  - **Only webhooks, no job:** an order whose checkout got no answer, and whose payment was never created, would never hear anything.

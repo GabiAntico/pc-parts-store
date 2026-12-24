@@ -44,6 +44,7 @@ services:
       # The store pays through the orchestrator below, as its merchant (scripts/setup-local-payments.sh).
       ORCHESTRATOR_URL: http://orchestrator-api:8080
       ORCHESTRATOR_API_KEY: ${ORCHESTRATOR_API_KEY:-}
+      ORCHESTRATOR_WEBHOOK_SECRET: ${ORCHESTRATOR_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8090}:8080"
     # The image has no curl: bash asks for readiness over a plain TCP connection.

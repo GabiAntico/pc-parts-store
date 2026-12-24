@@ -106,16 +106,17 @@ class OrderTests {
         assertThat(order.status()).isEqualTo(OrderStatus.PAYMENT_FAILED);
     }
 
-    // The store only authorizes: the money is captured or released when the order ships or is cancelled (PR 9).
-    // So an order that was never paid skips no step on an answer that says otherwise.
+    // News of a step in between may come late, or never: the orchestrator's payment is the truth (D-021).
     @ParameterizedTest
-    @CsvSource({"CAPTURED", "VOIDED", "EXPIRED"})
-    void a_payment_settled_before_the_order_was_paid_changes_nothing(PaymentStatus payment) {
+    @CsvSource({"CAPTURED, SHIPPED", "VOIDED, CANCELLED", "EXPIRED, CANCELLED", "REFUNDED, REFUNDED"})
+    void an_order_catches_up_with_its_payment_past_steps_it_did_not_hear_of(
+            PaymentStatus payment, OrderStatus expected) {
         var order = order();
+        var paymentId = UUID.randomUUID();
 
-        assertThat(order.paymentAnswered(UUID.randomUUID(), payment, null, NOW)).isFalse();
-        assertThat(order.status()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
-        assertThat(order.paymentId()).isEmpty();
+        assertThat(order.paymentAnswered(paymentId, payment, null, NOW)).isTrue();
+        assertThat(order.status()).isEqualTo(expected);
+        assertThat(order.paymentId()).contains(paymentId);
     }
 
     @ParameterizedTest
@@ -169,6 +170,65 @@ class OrderTests {
 
         assertThatIllegalStateException()
                 .isThrownBy(() -> order.paymentAnswered(UUID.randomUUID(), PaymentStatus.AUTHORIZED, null, NOW));
+    }
+
+    @Test
+    void an_event_moves_the_order_and_is_remembered_by_its_number() {
+        var order = order();
+        var paymentId = UUID.randomUUID();
+        order.paymentAnswered(paymentId, PaymentStatus.UNKNOWN, "processor_timeout", NOW);
+
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.AUTHORIZED, null, 2, NOW))
+                .isEqualTo(PaymentEventOutcome.APPLIED);
+        assertThat(order.status()).isEqualTo(OrderStatus.PAID);
+        assertThat(order.paymentEventNumber()).isEqualTo(2);
+
+        // The unknown one, #1, arriving late; then #2 again.
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.UNKNOWN, "processor_timeout", 1, NOW))
+                .isEqualTo(PaymentEventOutcome.ALREADY_KNOWN);
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.AUTHORIZED, null, 2, NOW))
+                .isEqualTo(PaymentEventOutcome.ALREADY_KNOWN);
+        assertThat(order.status()).isEqualTo(OrderStatus.PAID);
+    }
+
+    @Test
+    void an_event_the_order_already_learned_from_the_checkout_is_old_news() {
+        var order = order();
+        var paymentId = UUID.randomUUID();
+        order.paymentAnswered(paymentId, PaymentStatus.AUTHORIZED, null, NOW);
+
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.AUTHORIZED, null, 1, NOW))
+                .isEqualTo(PaymentEventOutcome.ALREADY_KNOWN);
+        assertThat(order.paymentEventNumber()).isEqualTo(1);
+        // An unknown status the checkout never saw, older than authorized.
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.UNKNOWN, null, 2, NOW))
+                .isEqualTo(PaymentEventOutcome.ALREADY_KNOWN);
+    }
+
+    @Test
+    void an_event_ahead_of_one_that_has_not_arrived_moves_the_order_there() {
+        var order = order();
+        var paymentId = UUID.randomUUID();
+        order.paymentAnswered(paymentId, PaymentStatus.UNKNOWN, null, NOW);
+
+        // #3, captured, before #2, authorized.
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.CAPTURED, null, 3, NOW))
+                .isEqualTo(PaymentEventOutcome.APPLIED);
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.AUTHORIZED, null, 2, NOW))
+                .isEqualTo(PaymentEventOutcome.ALREADY_KNOWN);
+        assertThat(order.status()).isEqualTo(OrderStatus.SHIPPED);
+    }
+
+    @Test
+    void an_event_the_order_can_neither_follow_nor_has_passed_is_a_conflict() {
+        var order = order();
+        var paymentId = UUID.randomUUID();
+        order.paymentAnswered(paymentId, PaymentStatus.DECLINED, "insufficient_funds", NOW);
+
+        assertThat(order.paymentEvent(paymentId, PaymentStatus.AUTHORIZED, null, 2, NOW))
+                .isEqualTo(PaymentEventOutcome.CONFLICT);
+        assertThat(order.status()).isEqualTo(OrderStatus.PAYMENT_FAILED);
+        assertThat(order.paymentEventNumber()).isZero();
     }
 
     @Test
