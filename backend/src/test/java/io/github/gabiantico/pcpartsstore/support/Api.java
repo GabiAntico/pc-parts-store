@@ -78,6 +78,10 @@ public class Api {
             return raw.headers().firstValue("Content-Type").orElse("");
         }
 
+        public String header(String name) {
+            return raw.headers().firstValue(name).orElse("");
+        }
+
         /** A value from the JSON body, such as {@code json("$.items[0].slug")}. */
         public <T> T json(String path) {
             return JsonPath.read(raw.body(), path);

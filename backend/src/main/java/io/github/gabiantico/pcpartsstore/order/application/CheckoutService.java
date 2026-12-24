@@ -66,12 +66,16 @@ public class CheckoutService {
     /**
      * Places the order, or repeats it when the browser sends its id again.
      *
+     * @throws InvalidOrderIdException when the id is not a random UUID: it is what keeps the order private (D-019)
      * @throws UnknownTestCardException when the card is none of the test cards
      * @throws OrderConflictException when the id is an order placed with something else
      * @throws CartNotReadyException when a line cannot be bought as it is: nothing is taken or saved
      * @throws PaymentsUnavailableException when the store has no API key for the orchestrator
      */
     public PlacedOrder place(PlaceOrderCommand command) {
+        if (!isRandom(command.orderId())) {
+            throw new InvalidOrderIdException();
+        }
         var card = TestCard.byId(command.testCard()).orElseThrow(UnknownTestCardException::new);
         var existing = find(command.orderId());
         if (existing.isPresent()) {
@@ -181,6 +185,11 @@ public class CheckoutService {
 
     private Optional<Order> find(UUID id) {
         return readOnly.execute(status -> orders.find(id));
+    }
+
+    /** A version 4 UUID, with the RFC 9562 variant: 122 random bits. */
+    private static boolean isRandom(UUID id) {
+        return id.version() == 4 && id.variant() == 2;
     }
 
     private static Map<UUID, Integer> units(List<OrderLine> lines) {

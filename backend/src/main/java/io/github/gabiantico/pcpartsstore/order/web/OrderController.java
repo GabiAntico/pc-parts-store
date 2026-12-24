@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +42,8 @@ class OrderController {
     @PutMapping("/{id}")
     @Operation(
             summary = "Places an order and pays for it with a test card",
-            description = "The browser chooses the order's id when the checkout opens. Sending it again returns the"
+            description = "The browser chooses the order's id when the checkout opens, a random UUID (version 4):"
+                    + " whoever has it can read the order, so anything else is 400 checkout.invalid_order_id. Sending it again returns the"
                     + " same order (200) and never charges twice; with other products, customer, address or card it"
                     + " is 409 checkout.order_exists. A new order is 201: paid, payment_failed (the stock is back),"
                     + " payment_pending (the payment is unknown), or awaiting_payment when the orchestrator did not"
@@ -50,13 +52,15 @@ class OrderController {
     ResponseEntity<OrderResponse> place(@PathVariable UUID id, @Valid @RequestBody PlaceOrderRequest request) {
         var placed = checkout.place(request.toCommand(id));
         return ResponseEntity.status(placed.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .cacheControl(CacheControl.noStore())
                 .body(OrderResponse.from(placed.order()));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "An order, by the id its browser chose", description = "Unknown ids are 404 order.not_found.")
-    OrderResponse order(@PathVariable UUID id) {
-        return OrderResponse.from(checkout.order(id));
+    ResponseEntity<OrderResponse> order(@PathVariable UUID id) {
+        // The customer's name, email and address: never kept by a cache.
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(OrderResponse.from(checkout.order(id)));
     }
 
     record PlaceOrderRequest(

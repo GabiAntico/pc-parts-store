@@ -276,6 +276,32 @@ class CheckoutApiTests {
         assertThat(orchestrator.received()).hasSize(1);
     }
 
+    // Whoever has an order's id can read it, so it must be random (D-019): nil, version 1 (time based) and version
+    // 4 with the wrong variant are refused.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "00000000-0000-0000-0000-000000000000",
+                "a8098c1a-f86e-11da-bd1a-00112444be1e",
+                "0b6f5c1e-8c1f-4f57-1d1a-3a7e2c9b1d10"
+            })
+    void an_order_id_that_is_not_random_is_refused(String id) {
+        var response = place(UUID.fromString(id), checkout("approved", line(RYZEN, 1)));
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.<String>json("$.code")).isEqualTo("checkout.invalid_order_id");
+        assertThat(stock(RYZEN)).isEqualTo(seededStock.get(RYZEN));
+    }
+
+    @Test
+    void an_order_is_never_kept_by_a_cache() {
+        var id = UUID.randomUUID();
+
+        assertThat(place(id, checkout("approved", line(RYZEN, 1))).header("Cache-Control"))
+                .isEqualTo("no-store");
+        assertThat(api.get("/api/v1/orders/" + id).header("Cache-Control")).isEqualTo("no-store");
+    }
+
     @Test
     void an_unknown_test_card_is_refused_with_a_code() {
         var response = place(UUID.randomUUID(), checkout("platinum", line(RYZEN, 1)));
