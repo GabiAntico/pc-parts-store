@@ -1,6 +1,8 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { provideRouter, TitleStrategy } from '@angular/router';
+import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -9,7 +11,12 @@ import { StoreTitleStrategy } from './shared/store-title-strategy';
 describe('App', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), { provide: TitleStrategy, useClass: StoreTitleStrategy }],
+      providers: [
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: TitleStrategy, useClass: StoreTitleStrategy },
+      ],
     });
   });
 
@@ -24,11 +31,11 @@ describe('App', () => {
     expect(page.querySelector('footer')?.textContent).toContain('test mode');
   });
 
-  it('shows the home page at the root, titled with the store name', async () => {
+  it('shows the catalog at the root, titled with the store name', async () => {
     const harness = await RouterTestingHarness.create('/');
 
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent).toContain(
-      'Parts for your next build',
+      'All components',
     );
     expect(TestBed.inject(Title).getTitle()).toBe('PC Parts Store');
   });

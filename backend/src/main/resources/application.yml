@@ -9,6 +9,9 @@ spring:
   jpa:
     # No lazy loading while the response is written: each use case loads what it needs (D-013).
     open-in-view: false
+    properties:
+      # A page of products loads its specifications in one more query, not one per product.
+      hibernate.default_batch_fetch_size: 50
     hibernate:
       # Flyway owns the schema; Hibernate only checks that the entities match it.
       ddl-auto: validate
