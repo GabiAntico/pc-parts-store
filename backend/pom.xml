@@ -13,7 +13,7 @@
   <groupId>io.github.gabiantico</groupId>
   <artifactId>pc-parts-store-backend</artifactId>
   <!-- Managed by release-please (D-006): never change it by hand. -->
-  <version>0.0.0</version><!-- x-release-please-version -->
+  <version>0.1.0</version><!-- x-release-please-version -->
   <name>pc-parts-store-backend</name>
   <description>PC Parts Store: the store's API, a merchant of the payment orchestrator</description>
 
