@@ -43,8 +43,11 @@ A small **online store of computer components** that takes its payments through 
 │   ├── nginx/                # the container's web server: /api forwarded to the backend, security headers
 │   ├── .nvmrc                # the Node version CI uses
 │   └── Dockerfile
+├── compose.yaml              # the local environment: PostgreSQL, the store and the orchestrator (D-016)
+├── compose/                  # files the local environment mounts (the database init script)
 ├── scripts/
-│   └── check-in-docker.sh    # CI checks inside containers (D-012)
+│   ├── check-in-docker.sh    # CI checks inside containers (D-012)
+│   └── fetch-orchestrator.sh # the orchestrator's source for Docker Compose
 ├── docs/
 │   ├── PRODUCT.md            # what the store does: catalog, checkout, order lifecycle, webhooks
 │   └── DECISIONS.md          # decision log
@@ -73,6 +76,15 @@ The API serves its health at `/actuator/health/liveness` and `/actuator/health/r
 | `npm start`             | Serve the app at `http://localhost:4200`; `/api` goes to the backend on 8080 |
 | `npm run format`        | Format the code with Prettier (Tailwind classes sorted)                       |
 | `npm run format:check`, `npm run lint`, `npm test`, `npm run build` | The frontend checks CI runs           |
+
+**Local environment**, from the repository root (Docker and Git; D-016):
+
+| Command                                  | Purpose                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `cp .env.example .env`                   | Once: then set `POSTGRES_PASSWORD`                                         |
+| `scripts/fetch-orchestrator.sh`          | Put the orchestrator's source at `ORCHESTRATOR_REF` in `.orchestrator/`    |
+| `docker compose up --build`              | Start PostgreSQL, the store (8070, API on 8090) and the orchestrator (API 8080, panel 8081) |
+| `docker compose down`                    | Stop everything; add `--volumes` to delete the data too                    |
 
 **Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
 

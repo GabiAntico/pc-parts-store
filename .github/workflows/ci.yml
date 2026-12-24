@@ -63,3 +63,8 @@ jobs:
         run: docker build --file backend/Dockerfile --tag pc-parts-store-backend:ci backend
       - name: Frontend image
         run: docker build --file frontend/Dockerfile --tag pc-parts-store-frontend:ci frontend
+      # The local environment must stay valid. The password is a placeholder: config never starts anything.
+      - name: Compose file is valid
+        env:
+          POSTGRES_PASSWORD: placeholder
+        run: docker compose config --quiet
