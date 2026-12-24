@@ -25,8 +25,17 @@ A small **online store of computer components** that takes its payments through 
 
 ```
 .
-├── backend/                  # Spring Boot API (Java, Maven wrapper)          — added by its skeleton PR
+├── backend/                  # Spring Boot API (Java 25, Maven wrapper)
+│   ├── src/main/java/io/github/gabiantico/pcpartsstore/
+│   │   ├── <feature>/        # catalog, cart, orders…: domain, application, infrastructure, web (D-013)
+│   │   └── shared/           # what every feature uses (OpenAPI, errors)
+│   ├── src/main/resources/db/migration/  # Flyway migrations: V<n>__<description>.sql
+│   ├── src/test/java/…       # unit, integration (Testcontainers) and ArchUnit tests
+│   ├── .java-version         # the JDK CI uses
+│   └── Dockerfile
 ├── frontend/                 # Angular + Tailwind CSS store and back office   — added by its skeleton PR
+├── scripts/
+│   └── check-in-docker.sh    # CI checks inside containers (D-012)
 ├── docs/
 │   ├── PRODUCT.md            # what the store does: catalog, checkout, order lifecycle, webhooks
 │   └── DECISIONS.md          # decision log
@@ -36,7 +45,20 @@ A small **online store of computer components** that takes its payments through 
 
 ## Commands
 
-Each application's commands are added here by the PR that creates it. **Before opening a PR**, the checks that CI runs must pass (D-005).
+**Backend**, from `backend/` (JDK 25; the wrapper downloads Maven):
+
+| Command                                     | Purpose                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| `./mvnw spotless:apply`                     | Format the code                                                         |
+| `./mvnw spotless:check verify`              | Check formatting, build and run every test, as CI does (needs Docker)  |
+| `./mvnw spring-boot:test-run`               | Run the API at `http://localhost:8080` against a PostgreSQL started by Testcontainers |
+| `./mvnw spring-boot:run`                    | Run the API against the database in `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` |
+
+The API serves its health at `/actuator/health/liveness` and `/actuator/health/readiness`, and its docs at `/swagger-ui.html` (D-013).
+
+**Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
+
+**Before opening a PR**, the checks that CI runs must pass (D-005).
 
 ## Working in small increments (D-010)
 
