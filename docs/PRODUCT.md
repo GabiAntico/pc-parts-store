@@ -40,6 +40,7 @@ This store sells computer components and takes its payments through the [payment
 3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards; there are no card fields.
 4. The store **asks the orchestrator to authorize the payment**, with the order's number as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.
 5. **One payment per order.** When the orchestrator does not answer, the order awaits its payment, and placing it again asks again with the same key, which never charges twice. When it refuses the request, no payment exists, and the order fails at once. After a declined or failed payment, the customer tries another card with a new order; the cart is still there.
+6. **The cart is emptied once the order is placed**, unless the payment failed; then "Try another card" opens the checkout again with the same details (D-020).
 
 ## Order lifecycle
 
