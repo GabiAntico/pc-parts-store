@@ -79,6 +79,10 @@ class OrderEntity {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    // Written only by the job that asks again (OrderJpaRepository.askedAbout), never by saving the order.
+    @Column(name = "payment_asked_at", insertable = false, updatable = false)
+    private Instant paymentAskedAt;
+
     // A wrapper, null until saved: Spring Data then inserts a new order instead of merging it over one with its id.
     @Version
     private Long version;

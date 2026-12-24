@@ -21,6 +21,9 @@ public interface ReceivedPaymentEvents {
     /** How an event that is not about any of the store's orders is kept. */
     String NOT_OURS = "not_ours";
 
+    /** How an event that contradicted its order is kept once the order followed the orchestrator's answer. */
+    String ASKED = "asked";
+
     static String outcome(PaymentEventOutcome outcome) {
         return outcome.name().toLowerCase(Locale.ROOT);
     }

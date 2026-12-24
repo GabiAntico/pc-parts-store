@@ -209,7 +209,43 @@ class PaymentWebhookTests {
         assertThat(status(order)).isEqualTo("payment_failed");
         assertThat(orchestrator.received()).hasSize(1);
         assertThat(jdbc.queryForObject("select outcome from received_payment_events", String.class))
+                .isEqualTo("asked");
+    }
+
+    @Test
+    void a_payment_its_order_cannot_follow_is_kept_as_a_conflict_for_a_person() {
+        var order = place("insufficient-funds");
+        var payment = paymentOf(order);
+        // The orchestrator says authorized: money held for an order that failed.
+        orchestrator.settle(payment, "Authorized", null);
+
+        assertThat(deliver(payment, "Authorized", null, 2).status()).isEqualTo(204);
+
+        assertThat(status(order)).isEqualTo("payment_failed");
+        assertThat(jdbc.queryForObject("select outcome from received_payment_events", String.class))
                 .isEqualTo("conflict");
+    }
+
+    @Test
+    void a_conflict_the_orchestrator_cannot_be_asked_about_is_delivered_again() {
+        var order = place("insufficient-funds");
+        var payment = paymentOf(order);
+        var delivery = FakeOrchestrator.delivery(payment, "Authorized", null, 2, Instant.now());
+        orchestrator.answerWith(503);
+
+        var refused = deliver(delivery);
+
+        assertThat(refused.status()).isEqualTo(503);
+        assertThat(refused.<String>json("$.code")).isEqualTo("webhook.try_later");
+        assertThat(jdbc.queryForObject("select count(*) from received_payment_events", Integer.class))
+                .isZero();
+
+        // Delivered again, once the orchestrator answers: still declined.
+        orchestrator.reset();
+        orchestrator.keep(payment);
+        assertThat(deliver(delivery).status()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("select outcome from received_payment_events", String.class))
+                .isEqualTo("asked");
     }
 
     @Test
@@ -285,6 +321,25 @@ class PaymentWebhookTests {
 
         assertThat(deliver(unreadable).status()).isEqualTo(400);
         assertThat(deliver(unreadable).<String>json("$.code")).isEqualTo("webhook.malformed");
+    }
+
+    @Test
+    void the_job_asks_about_the_least_recently_asked_first_so_none_waits_forever() {
+        orchestrator.answerWith(503);
+        var first = place("approved");
+        var second = place("approved");
+        orchestrator.reset();
+        // Still no answer: nothing about the orders changes, but each run goes on to the next one.
+        orchestrator.answerWith(503);
+
+        checkout.askAgain(Duration.ZERO, 1);
+        checkout.askAgain(Duration.ZERO, 1);
+        checkout.askAgain(Duration.ZERO, 1);
+
+        assertThat(orchestrator.received())
+                .extracting(FakeOrchestrator.Received::idempotencyKey)
+                .containsExactly("order-" + first, "order-" + second, "order-" + first);
+        assertThat(status(first)).isEqualTo("awaiting_payment");
     }
 
     @Test

@@ -22,6 +22,9 @@ public interface OrderRepository {
     /** The ids of up to {@code limit} orders in one of {@code statuses} that have not changed since {@code before}, oldest first. */
     List<UUID> waitingSince(Set<OrderStatus> statuses, Instant before, int limit);
 
+    /** Notes that the store asked the orchestrator about the order's payment, so others are asked about first. */
+    void askedAbout(UUID id, Instant at);
+
     /** Saves a new order. Fails if one with its id exists. */
     void add(Order order);
 

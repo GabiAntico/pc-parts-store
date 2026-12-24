@@ -114,6 +114,8 @@ public class CheckoutService {
         var waiting = orders.waitingSince(WAITING, clock.instant().minus(quietFor), limit);
         for (var id : waiting) {
             try {
+                // First, so even an order whose question fails goes to the back of the line.
+                orders.askedAbout(id, clock.instant());
                 find(id).filter(order -> WAITING.contains(order.status())).ifPresent(this::pay);
             } catch (RuntimeException exception) {
                 // One order's trouble never keeps the others waiting.

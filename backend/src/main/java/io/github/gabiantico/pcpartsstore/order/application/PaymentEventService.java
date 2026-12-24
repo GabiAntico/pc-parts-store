@@ -86,9 +86,10 @@ public class PaymentEventService {
     private PaymentEventOutcome apply(Order order, ReceivedPaymentEvent event) {
         var outcome = order.paymentEvent(
                 event.paymentId(), event.status(), event.statusReason(), event.number(), clock.instant());
-        if (!received.add(event, ReceivedPaymentEvents.outcome(outcome), clock.instant())) {
-            // The same event, delivered twice at once: the other delivery applies it.
-            throw new OptimisticLockingFailureException("Payment event " + event.eventId() + " is being applied");
+        // A conflict changed nothing, and is kept only once the orchestrator has said how it ends (askAbout): if it
+        // cannot say, the event is delivered again.
+        if (outcome != PaymentEventOutcome.CONFLICT) {
+            keep(event, ReceivedPaymentEvents.outcome(outcome));
         }
         log.info(
                 "Payment event {} #{} ({}) for {}: {}",
@@ -100,25 +101,39 @@ public class PaymentEventService {
         return outcome;
     }
 
+    /** In the transaction that applies the event. */
+    private void keep(ReceivedPaymentEvent event, String outcome) {
+        if (!received.add(event, outcome, clock.instant())) {
+            // The same event, delivered twice at once: the other delivery applies it.
+            throw new OptimisticLockingFailureException("Payment event " + event.eventId() + " is being applied");
+        }
+    }
+
     /**
-     * The order and its payment disagree: the payment as the orchestrator has it now is the truth. If the order still
-     * cannot follow it, a person has to look: the payment may hold money for an order that failed.
+     * The order and its payment disagree: the payment as the orchestrator has it now is the truth. If the
+     * orchestrator cannot say, nothing is kept and the event is delivered again later. If the order cannot follow
+     * the payment, the event is kept as a conflict for a person: the payment may hold money for an order that failed.
+     *
+     * @throws WebhooksUnavailableException when the orchestrator cannot be asked
      */
     private void askAbout(UUID orderId, ReceivedPaymentEvent event) {
         if (!(gateway.payment(event.paymentId()) instanceof Answered answered)) {
-            log.error(
-                    "Payment {} disagrees with its order, and the orchestrator could not be asked about it",
-                    event.paymentId());
-            return;
+            throw WebhooksUnavailableException.tryLater("The orchestrator could not be asked about the payment.");
         }
-        var followed = payments.change(
-                orderId,
-                current -> current.paymentAnswered(
-                                answered.paymentId(), answered.status(), answered.statusReason(), clock.instant())
-                        // Or the order already is where the payment says.
-                        || OrderStatus.forPayment(answered.status())
-                                .filter(status -> status == current.status())
-                                .isPresent());
+        var followed = payments.change(orderId, current -> {
+            var follows = current.paymentAnswered(
+                            answered.paymentId(), answered.status(), answered.statusReason(), clock.instant())
+                    // Or the order already is where the payment says.
+                    || OrderStatus.forPayment(answered.status())
+                            .filter(status -> status == current.status())
+                            .isPresent();
+            keep(
+                    event,
+                    follows
+                            ? ReceivedPaymentEvents.ASKED
+                            : ReceivedPaymentEvents.outcome(PaymentEventOutcome.CONFLICT));
+            return follows;
+        });
         if (!followed) {
             log.error(
                     "Payment {} is {} in the orchestrator, which its order cannot follow: look at it",

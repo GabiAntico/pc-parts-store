@@ -41,6 +41,11 @@ class JpaOrderRepository implements OrderRepository {
     }
 
     @Override
+    public void askedAbout(UUID id, Instant at) {
+        orders.askedAbout(id, at);
+    }
+
+    @Override
     public void add(Order order) {
         // persist, not merge: an order with this id already saved fails instead of being overwritten.
         orders.saveAndFlush(new OrderEntity(order));

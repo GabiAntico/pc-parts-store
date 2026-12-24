@@ -9,7 +9,9 @@ import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
 
@@ -23,8 +25,19 @@ interface OrderJpaRepository extends JpaRepository<OrderEntity, UUID> {
     @EntityGraph(attributePaths = "lines")
     Optional<OrderEntity> findWithLinesByNumber(long number);
 
-    @Query("select o.id from OrderEntity o where o.status in :statuses and o.updatedAt < :before order by o.updatedAt")
+    // The least recently asked about first, so orders that stay unanswered never keep newer ones waiting.
+    @Query("""
+            select o.id from OrderEntity o
+            where o.status in :statuses and o.updatedAt < :before
+              and (o.paymentAskedAt is null or o.paymentAskedAt < :before)
+            order by o.paymentAskedAt nulls first, o.updatedAt""")
     List<UUID> idsWaitingSince(Collection<OrderStatus> statuses, Instant before, Limit limit);
+
+    // Not through the entity: asking changes nothing in the order, so its version stays as it is.
+    @Modifying
+    @Transactional
+    @Query(value = "update orders set payment_asked_at = :at where id = :id", nativeQuery = true)
+    void askedAbout(UUID id, Instant at);
 
     @Query(value = "select nextval('order_numbers')", nativeQuery = true)
     long nextNumber();
