@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Where the catalog is kept. The infrastructure layer implements it (D-013). */
 public interface CatalogRepository {
@@ -21,4 +22,15 @@ public interface CatalogRepository {
 
     /** The products with these slugs; a slug with no product is left out. */
     List<Product> products(Collection<String> slugs);
+
+    /**
+     * Takes {@code quantity} units of a product out of its stock, only if that many are left: in one statement, so
+     * two checkouts can never sell the same unit.
+     *
+     * @return false when fewer are left, and nothing changed
+     */
+    boolean takeStock(UUID productId, int quantity);
+
+    /** Puts units back into a product's stock: those of an order that will not be paid. */
+    void returnStock(UUID productId, int quantity);
 }

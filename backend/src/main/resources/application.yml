@@ -36,6 +36,12 @@ management:
         readiness:
           include: readinessState, db
 
+store:
+  orchestrator:
+    # The payment orchestrator's API, and the store's API key there (D-011): from the environment.
+    base-url: ${ORCHESTRATOR_URL:http://localhost:8080}
+    api-key: ${ORCHESTRATOR_API_KEY:}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
