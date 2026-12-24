@@ -141,3 +141,19 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Status:** Accepted · 2026-12-24
 - **Decision:** commits, PRs, issues, comments and docs never carry a `Co-Authored-By` trailer for an AI tool, or a "Generated with" line naming one (golden rule 11). The owner is the only author of the repository. Lines that tools such as release-please or Spring Initializr write about their own output are not AI attribution, and may stay.
 - **Reason:** the owner answers for every change, and the history shows one author. This rule does not hide the AI review: the reviewer posts in the open, as the owner's own GitHub App, and its workflow is in the repository (D-007).
+
+## D-015 — Frontend conventions
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **Folders by feature:** `src/app/features/<feature>/` holds the pages and parts of one flow (home, catalog, cart…). `layout/` holds the header and the footer, and `shared/` what every feature uses. Every page is lazy-loaded from `app.routes.ts`.
+  - **Components:** standalone, `OnPush`, signals for state and the built-in control flow (`@if`, `@for`, `@switch`). Templates are styled with Tailwind classes only, so no component has a stylesheet.
+  - **Themes:** dark mode follows the operating system through CSS alone (`prefers-color-scheme`), so it works before JavaScript runs. A visitor who picks a theme gets the `light` or `dark` class on `<html>`, which overrides the system, and the choice is kept in `localStorage`. The `dark:` variant in `styles.css` covers both cases.
+  - **One origin:** the browser calls the API at `/api` on the frontend's own origin. The dev server forwards it to the backend (`proxy.conf.json`), and so does the container's nginx (`API_UPSTREAM`); the deploy does the same with a rewrite. The API needs no CORS, and no API address is built into the bundle.
+  - **A strict Content Security Policy:** `script-src 'self'`, with no inline scripts. That is why the build does not inline critical CSS: Angular would add an inline script to load the rest of the stylesheet. Inline styles stay allowed, because Angular adds `<style>` elements for components.
+  - **The container** serves the build with the unprivileged nginx image (it runs as a non-root user). The security headers sit in one file that every `location` includes. File names with a content hash are cached for a year, and `index.html` is never cached.
+  - **Page titles:** each route's `title`, followed by the store's name (`StoreTitleStrategy`).
+- **Rejected alternatives:**
+  - **A component library** (Angular Material, PrimeNG): Tailwind is the chosen framework (D-002), and the store needs few components.
+  - **The API's address in an environment file:** it would be fixed at build time, and the API would then need CORS.
+  - **A hash for Angular's inline script in the CSP:** it changes with every build, and a stale one would leave the page without styles.
