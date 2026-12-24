@@ -1,0 +1,20 @@
+package io.github.gabiantico.pcpartsstore.catalog.application;
+
+import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
+import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import java.util.List;
+import java.util.Optional;
+
+/** Where the catalog is kept. The infrastructure layer implements it (D-013). */
+public interface CatalogRepository {
+
+    /** Every category, in the store's order. */
+    List<Category> categories();
+
+    Optional<Category> category(String slug);
+
+    /** A page of the products in a category, or of all of them when {@code category} is empty. */
+    ProductPage products(Optional<Category> category, ProductSort sort, int page, int size);
+
+    Optional<Product> product(String slug);
+}

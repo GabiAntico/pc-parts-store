@@ -179,3 +179,26 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **A Git URL as the build context** (`https://github.com/…git#v1.2.0`): BuildKit supports it, but Docker Compose 5 on Windows reads it as a local path and fails. The owner works on Windows.
   - **SQL Server for the orchestrator,** as in its own `compose.yaml`: a second database server, heavier, and not the engine its demo runs on.
   - **Images of the orchestrator published to a registry:** the orchestrator does not publish any yet, and building from a tag gives the same guarantee.
+
+## D-017 — The catalog API
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **Endpoints:**
+    - `GET /api/v1/categories`;
+    - `GET /api/v1/products?category=&sort=&page=&size=`, where `sort` is `brand` (the default), `price-asc` or `price-desc`, `page` counts from 0 and `size` goes from 1 to 48 (12 by default);
+    - `GET /api/v1/products/{slug}`.
+
+    Products are addressed by their **slug**, which is readable and stable.
+  - **Money is minor units plus the currency** (`{"amount": 89999900, "currency": "ARS"}`), as the orchestrator writes it. The frontend formats it with `Intl` in `es-AR`, and the currency says how many minor units make one unit.
+  - **Errors:**
+    - an unknown category or product is a `404` problem detail with a stable `code` (`catalog.category_not_found`, `catalog.product_not_found`), mapped from the `NotFoundException`s of `shared`;
+    - a bad `page`, `size` or `sort` is Spring's own `400` problem detail.
+  - **Lists never repeat or skip a product between pages:** every order ends with the unique slug. Brands and names sort ignoring case, with the `"C"` collation fixed on their columns, so Testcontainers, Docker Compose and Neon sort them the same way.
+  - **No N+1 queries:** a page loads its categories in the same query (an entity graph) and its specifications in one batch (`hibernate.default_batch_fetch_size`). A test counts the statements: at most 3 per page.
+  - **The catalog is seeded by a Flyway migration** (V2): 8 categories and 32 real components, with prices and stock made up for the demo. Every environment starts from the same catalog, and changes to it are versioned like the schema.
+  - **The frontend keeps the list's state in the address** (`?category=&sort=&page=`, with `page` counting from 1). A link, a reload or the back button shows the same list. The data comes through Angular's `httpResource`, which exposes the loading, error and value states as signals.
+- **Rejected alternatives:**
+  - **Numeric IDs in addresses:** they leak the catalog's size and mean nothing to a person.
+  - **A data loader in Java:** it would run on every start and need its own guard against loading twice. A migration runs once, and Flyway records it.
+  - **Offset-free (keyset) paging:** the catalog is small, and numbered pages are what a store shows.

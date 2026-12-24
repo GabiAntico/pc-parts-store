@@ -26,6 +26,7 @@ This store sells computer components and takes its payments through the [payment
 - **Products** belong to a category: processors, graphics cards, motherboards, memory, storage, power supplies, cases and cooling.
 - Each product has a name, a brand, a short description, its main specifications (such as cores, memory size or wattage), a price and the units in stock.
 - **Prices are in Argentine pesos (ARS)**, the store's only currency. ARS is accepted by two of the orchestrator's processors, so a processor that is down fails over to the other one.
+- **Browsing:** every product, or one category's, 12 to a page, by brand (then name) or by price. A product card shows its brand, its name, its first three specifications, its price and its stock: "In stock", "Only N left" (3 or fewer) or "Out of stock". A product's page lists every specification.
 
 ## Money
 
