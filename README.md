@@ -24,17 +24,20 @@ scripts/setup-local-payments.sh # once, in another terminal: the store signs up 
 
 The last step writes the store's API key and a password for the orchestrator's panel into `.env`, and prints none of them. Until it runs, the store works but its checkout answers `503`.
 
-| What| What                 | Where                                   |
+| What                 | Where                                   |
 | -------------------- | --------------------------------------- |
 | The store            | http://localhost:8070                   |
 | The store's API docs | http://localhost:8090/swagger-ui.html   |
 | The orchestrator API | http://localhost:8080/scalar            |
 | Its merchant panel   | http://localhost:8081                   |
 
+`scripts/e2e.sh` runs the end-to-end tests: a browser buys, ships, cancels and refunds against both applications, in an environment of its own that is deleted at the end (D-026).
+
 ## Stack
 
 - **Backend:** Java 25, Spring Boot 4.2, Spring Data JPA, Flyway and PostgreSQL; tests with JUnit and Testcontainers.
 - **Frontend:** Angular 22 with Tailwind CSS 4; tests with Vitest.
+- **End to end:** Playwright, against the store and the orchestrator in Docker Compose.
 - **Payments:** the payment orchestrator's REST API and its signed webhooks.
 - **Workflow:** Git flow, Conventional Commits, CI on every PR, AI code review and releases with release-please.
 

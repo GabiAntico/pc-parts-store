@@ -45,8 +45,10 @@ A small **online store of computer components** that takes its payments through 
 │   └── Dockerfile
 ├── compose.yaml              # the local environment: PostgreSQL, the store and the orchestrator (D-016)
 ├── compose/                  # files the local environment mounts (the database init script)
+├── e2e/                      # end-to-end tests (Playwright) of the store with the orchestrator (D-026)
 ├── scripts/
 │   ├── check-in-docker.sh    # CI checks inside containers (D-012)
+│   ├── e2e.sh                # end-to-end tests in an environment of their own (D-026)
 │   ├── fetch-orchestrator.sh # the orchestrator's source for Docker Compose
 │   └── setup-local-payments.sh # connects the store to the local orchestrator: merchant and webhooks
 ├── docs/
@@ -89,6 +91,8 @@ The API serves its health at `/actuator/health/liveness` and `/actuator/health/r
 | `scripts/setup-local-payments.sh`        | Once, with Compose running: sign the store up in the local orchestrator and send its webhooks to the backend; writes the keys and the webhook secret into `.env` |
 
 **Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
+
+**End to end**, from the repository root: `scripts/e2e.sh` starts the store and the orchestrator in a Compose project of its own, tests them in a browser and deletes everything (D-026). `KEEP=1` leaves it running, and other arguments go to `playwright test`, such as `-g webhook`. Run it when a change touches the checkout, the payments, the webhooks or the back office.
 
 **Before opening a PR**, the checks that CI runs must pass (D-005).
 

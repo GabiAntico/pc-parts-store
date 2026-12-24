@@ -357,3 +357,18 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Rejected alternatives:**
   - **A separate application:** a second build, image and deployment for three pages.
   - **Keeping the session's state in `localStorage`:** it could say "signed in" after the session ended. The cookie is the session, and the backend knows.
+
+## D-026 — End-to-end tests with Playwright, in Docker Compose
+
+- **Status:** Accepted · 2026-12-24
+- **Context:** the backend is tested against a fake orchestrator, and the frontend against a fake backend. Both fakes can be wrong, and neither shows what happens between the real applications.
+- **Decision:**
+  - **`e2e/` holds a few flows, not every rule:** a purchase shipped and refunded, a cancellation, a payment voided in the orchestrator, a failover, a timeout and a declined card. They go through the pages, and check the payment in the orchestrator too.
+  - **The webhooks are proved by what only they can tell:** the test voids a paid order's payment in the orchestrator, and the store, which never asks about paid orders, cancels it.
+  - **`scripts/e2e.sh` runs them the same way in CI and locally**, on the local environment of D-016 with a Compose project, ports, passwords and data of its own, deleted at the end. The developer's environment is not touched.
+  - **Playwright runs in its official image,** which has the browsers of its version, and shares the frontend container's network. So the store is at `localhost`, where browsers allow `crypto.randomUUID` (D-019) without HTTPS.
+  - **No retries.** A test that passes only the second time hides a race between the applications. The first run found one: events of the same order delivered together (D-021).
+  - **In CI it is a job of its own,** next to the checks, so a failure says which kind it is.
+- **Rejected alternatives:**
+  - **Tests against the API only:** quicker, but the order page that updates itself, the session cookie and the CSRF token would stay untested together.
+  - **Starting the applications from the tests with Testcontainers:** a second description of the environment that Compose already describes.
