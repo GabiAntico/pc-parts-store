@@ -21,5 +21,5 @@ import org.springframework.context.annotation.Import;
             "spring.jpa.properties.hibernate.generate_statistics=true",
             "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=WARN"
         })
-@Import({TestcontainersConfiguration.class, Api.class})
+@Import({TestcontainersConfiguration.class, FakeOrchestratorConfiguration.class, Api.class})
 public @interface IntegrationTest {}

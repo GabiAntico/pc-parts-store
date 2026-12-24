@@ -18,7 +18,7 @@ setting() {
   printf '%s' "${value:-$default}"
 }
 
-ref="$(setting ORCHESTRATOR_REF v1.2.0)"
+ref="$(setting ORCHESTRATOR_REF v1.3.0)"
 url="$(setting ORCHESTRATOR_REPOSITORY https://github.com/GabiAntico/payment-orchestrator.git)"
 target=.orchestrator
 

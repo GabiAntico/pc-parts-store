@@ -169,7 +169,7 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 
     The browser reaches the store at `http://localhost:8070`, and the store's API through it at `/api` (D-015). The backend is also published on 8090 for its Swagger UI.
   - **One PostgreSQL server, one database per application:** `store` (`POSTGRES_DB`) and `orchestrator` (an init script). Each application owns its schema, as in a deployment, and the machine runs one database server instead of two. The orchestrator runs on its PostgreSQL provider, the one its demo deploys.
-  - **The orchestrator is built from its source at a release tag.** `scripts/fetch-orchestrator.sh` clones `ORCHESTRATOR_REF` (default `v1.2.0`) into `.orchestrator/`, which Git ignores, and Compose builds the images from there. The store is therefore always tested against a version that exists. `ORCHESTRATOR_SOURCE` can point to another checkout instead: that is how a change to both repositories (plan PR 6) is tried before the orchestrator releases it.
+  - **The orchestrator is built from its source at a release tag.** `scripts/fetch-orchestrator.sh` clones `ORCHESTRATOR_REF` (default: the release the store needs, now `v1.3.0`) into `.orchestrator/`, which Git ignores, and Compose builds the images from there. The store is therefore always tested against a version that exists. `ORCHESTRATOR_SOURCE` can point to another checkout instead: that is how a change to both repositories (plan PR 6) is tried before the orchestrator releases it.
   - **The orchestrator runs as `Development`,** which lets its webhooks go to plain http and to hosts inside the Compose network, such as `http://backend:8080`. Its own D-029 keeps that out of any deployment.
   - **Ports are published on 127.0.0.1 only,** because the orchestrator runs as `Development`: nothing is reachable from the network. PostgreSQL is not published at all; only the containers use it, and `docker compose exec postgres psql` reaches it.
   - **Secrets stay in `.env`,** which Git ignores. `.env.example` lists the settings: only `POSTGRES_PASSWORD` is required.
@@ -222,3 +222,25 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **A cart table keyed by an anonymous cookie:** more state, more endpoints and rows to clean up, for a demo with no accounts.
   - **Trusting the prices kept in the browser:** a visitor could edit them, and a price change would go unnoticed until checkout.
   - **A `GET` with the lines in the query string:** the body of a cart has no natural URL form, and a `POST` without side effects is the usual shape for a calculation.
+
+## D-019 — Checkout: one order, one payment, and a key that makes retries safe
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **The browser chooses the order's id** (a UUID) when the checkout page opens, and places the order with `PUT /api/v1/orders/{id}`. Sending it again (a double click, a retry after a lost answer) returns the same order with `200` instead of `201`, and never charges twice. The same id with other products, customer, address or card is a `409` with `checkout.order_exists`. Nothing else is needed to make placing an order idempotent.
+  - **One payment per order.** The store asks the orchestrator to authorize it with `Idempotency-Key: order-<id>` and `reference: PCPS-NNNNNN`, the order's number for people, from a sequence (`order_numbers`). An order that failed is final; the customer tries another card with a new order.
+  - **Stock is taken in the transaction that saves the order**, with one conditional update per product (`stock = stock - n where stock >= n`), in a fixed order so two checkouts never wait on each other. If one product is short, nothing is taken and the answer is `409` with `checkout.cart_not_ready`; two checkouts for the last units sell them once.
+  - **The orchestrator is called outside any transaction**, after the order is saved, so a slow answer holds no database connection or lock. Then a second, short transaction applies its answer:
+    - `Authorized` → `PAID`;
+    - `Declined` or `Failed` → `PAYMENT_FAILED`, and the stock goes back in that transaction;
+    - `Unknown` → `PAYMENT_PENDING`, with the stock kept: the money may be held.
+
+    With no answer to rely on (down, too slow, `409` for a key in use), the order stays `AWAITING_PAYMENT`. Placing it again asks again with the same key, which either creates the payment or returns the one already created. PR 8 adds the webhook receiver and a job that does that without the browser.
+  - **An order only moves forward** (`OrderStatus.canMoveTo`), and it is saved with optimistic locking (`version`). An older answer that arrives late changes nothing, and two answers about one payment are never both applied.
+  - **Test cards are chosen by id** (`approved`, `insufficient-funds`, `timeout`…), listed by `GET /api/v1/test-cards`. The browser never sends a `tok_*` token, so it cannot ask for anything the list does not offer, and the store keeps only the token in the order (D-011).
+  - **The orchestrator's API key comes from the environment** (`ORCHESTRATOR_API_KEY`), and its settings never print it. Without one the store still runs, and checkout answers `503` with `checkout.payments_unavailable`. Locally, `scripts/setup-local-payments.sh` signs the store up and writes the key into `.env`.
+- **Rejected alternatives:**
+  - **`POST /api/v1/orders` with an `Idempotency-Key` header:** the store would keep a second table to map keys to orders. The order's own id already is the key.
+  - **Reserving stock when the payment is answered:** two customers could pay for the last unit.
+  - **Calling the orchestrator inside the order's transaction:** a timeout would hold a connection and the stock's row locks for up to 30 seconds.
+  - **A new payment for each attempt of one order:** each attempt would need its own key, and an unknown payment could be followed by a second charge.

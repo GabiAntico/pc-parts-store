@@ -113,5 +113,15 @@ class CatalogServiceTests {
         public List<Product> products(Collection<String> slugs) {
             return slugs.contains(RYZEN.slug()) ? List.of(RYZEN) : List.of();
         }
+
+        @Override
+        public boolean takeStock(UUID productId, int quantity) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void returnStock(UUID productId, int quantity) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

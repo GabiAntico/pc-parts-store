@@ -1,7 +1,9 @@
 package io.github.gabiantico.pcpartsstore.shared.web;
 
+import io.github.gabiantico.pcpartsstore.shared.application.ConflictException;
 import io.github.gabiantico.pcpartsstore.shared.application.InvalidRequestException;
 import io.github.gabiantico.pcpartsstore.shared.application.NotFoundException;
+import io.github.gabiantico.pcpartsstore.shared.application.UnavailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,17 +18,28 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(NotFoundException.class)
     ProblemDetail notFound(NotFoundException exception) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
-        problem.setTitle("Not Found");
-        problem.setProperty("code", exception.code());
-        return problem;
+        return problem(HttpStatus.NOT_FOUND, "Not Found", exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(InvalidRequestException.class)
     ProblemDetail invalid(InvalidRequestException exception) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
-        problem.setTitle("Bad Request");
-        problem.setProperty("code", exception.code());
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    ProblemDetail conflict(ConflictException exception) {
+        return problem(HttpStatus.CONFLICT, "Conflict", exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(UnavailableException.class)
+    ProblemDetail unavailable(UnavailableException exception) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", exception.code(), exception.getMessage());
+    }
+
+    private static ProblemDetail problem(HttpStatus status, String title, String code, String detail) {
+        var problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setTitle(title);
+        problem.setProperty("code", code);
         return problem;
     }
 }

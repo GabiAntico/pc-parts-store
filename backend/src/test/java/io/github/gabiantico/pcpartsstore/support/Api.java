@@ -27,6 +27,14 @@ public class Api {
                 .GET());
     }
 
+    /** Puts {@code json} as the body. */
+    public Response put(String path, String json) {
+        return send(HttpRequest.newBuilder(uri(path))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(json)));
+    }
+
     /** Posts {@code json} as the body. */
     public Response post(String path, String json) {
         return send(HttpRequest.newBuilder(uri(path))

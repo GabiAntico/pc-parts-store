@@ -8,6 +8,7 @@ import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
@@ -56,6 +57,18 @@ class JpaCatalogRepository implements CatalogRepository {
         return products.findBySlugIn(slugs).stream()
                 .map(ProductEntity::toDomain)
                 .toList();
+    }
+
+    @Override
+    public boolean takeStock(UUID productId, int quantity) {
+        return products.takeStock(productId, quantity) == 1;
+    }
+
+    @Override
+    public void returnStock(UUID productId, int quantity) {
+        if (products.returnStock(productId, quantity) != 1) {
+            throw new IllegalStateException("No product " + productId + " to return stock to");
+        }
     }
 
     /**
