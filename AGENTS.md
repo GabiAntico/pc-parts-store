@@ -34,7 +34,15 @@ A small **online store of computer components** that takes its payments through 
 │   ├── src/test/java/…       # unit, integration (Testcontainers) and ArchUnit tests
 │   ├── .java-version         # the JDK CI uses
 │   └── Dockerfile
-├── frontend/                 # Angular + Tailwind CSS store and back office   — added by its skeleton PR
+├── frontend/                 # Angular 22 + Tailwind CSS 4: the store and the back office
+│   ├── src/app/
+│   │   ├── features/<feature>/  # one folder per page or flow: home, catalog, cart… (D-015)
+│   │   ├── layout/           # the header and the footer
+│   │   └── shared/           # what every feature uses (theme, page titles)
+│   ├── src/styles.css        # Tailwind, the brand colors and the dark variant
+│   ├── nginx/                # the container's web server: /api forwarded to the backend, security headers
+│   ├── .nvmrc                # the Node version CI uses
+│   └── Dockerfile
 ├── scripts/
 │   └── check-in-docker.sh    # CI checks inside containers (D-012)
 ├── docs/
@@ -56,6 +64,15 @@ A small **online store of computer components** that takes its payments through 
 | `./mvnw spring-boot:run`                    | Run the API against the database in `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` |
 
 The API serves its health at `/actuator/health/liveness` and `/actuator/health/readiness`, and its docs at `/swagger-ui.html` (D-013).
+
+**Frontend**, from `frontend/` (Node 26):
+
+| Command                 | Purpose                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `npm ci`                | Install the exact dependencies in `package-lock.json`                         |
+| `npm start`             | Serve the app at `http://localhost:4200`; `/api` goes to the backend on 8080 |
+| `npm run format`        | Format the code with Prettier (Tailwind classes sorted)                       |
+| `npm run format:check`, `npm run lint`, `npm test`, `npm run build` | The frontend checks CI runs           |
 
 **Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
 

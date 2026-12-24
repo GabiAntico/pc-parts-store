@@ -1,0 +1,37 @@
+# The store's frontend: the Angular build, plus /api forwarded to the backend, so the browser talks to one
+# origin and the API needs no CORS (D-015). nginx's image fills in the API_UPSTREAM and NGINX_LOCAL_RESOLVERS
+# variables from the environment when the container starts.
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    # The backend's address is resolved on each request, so the frontend starts even while the backend
+    # is not up yet.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+    set $api_upstream ${API_UPSTREAM};
+
+    location /api/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        proxy_pass $api_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # File names carry a content hash: they never change, so browsers keep them for a year.
+    location ~* \.(?:js|css|ico|png|svg|webp|woff2)$ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Every other path is a page of the app: the router reads it from index.html, which is never cached.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+}

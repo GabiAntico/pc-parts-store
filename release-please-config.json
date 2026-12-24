@@ -8,7 +8,10 @@
       "package-name": "pc-parts-store",
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
-      "extra-files": [{ "type": "generic", "path": "backend/pom.xml" }]
+      "extra-files": [
+        { "type": "generic", "path": "backend/pom.xml" },
+        { "type": "json", "path": "frontend/package.json", "jsonpath": "$.version" }
+      ]
     }
   }
 }
