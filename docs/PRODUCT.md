@@ -26,6 +26,7 @@ This store sells computer components and takes its payments through the [payment
 - **Products** belong to a category: processors, graphics cards, motherboards, memory, storage, power supplies, cases and cooling.
 - Each product has a name, a brand, a short description, its main specifications (such as cores, memory size or wattage), a price and the units in stock.
 - **Prices are in Argentine pesos (ARS)**, the store's only currency. ARS is accepted by two of the orchestrator's processors, so a processor that is down fails over to the other one.
+- **Browsing:** every product, or one category's, 12 to a page, by brand (then name) or by price. A product card shows its brand, its name, its first three specifications, its price and its stock: "In stock", "Only N left" (3 or fewer) or "Out of stock". A product's page lists every specification.
 
 ## Money
 
@@ -34,16 +35,19 @@ This store sells computer components and takes its payments through the [payment
 
 ## Cart and checkout
 
-1. The cart holds products and quantities; it never holds more units than are in stock.
-2. **Checkout creates the order** with the customer's name, email and shipping address, and **reserves its stock**.
+1. The cart holds products and quantities: 1 to 10 units of each, up to 50 products. It lives in the browser, with no account, and **the backend prices it**: the catalog's current price and stock decide every line. A line beyond the stock, out of stock or no longer sold is marked and left out of the total, and checkout needs every line available.
+2. **Checkout creates the order** with the customer's name, email and shipping address (in Argentina), and **reserves its stock**. The checkout page chooses the order's id when it opens, so placing it twice (a double click, a retry) is one order and one payment (D-019). Each order has a number for people, such as `PCPS-001001`.
 3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards; there are no card fields.
-4. The store **asks the orchestrator to authorize the payment**, with the order as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.
+4. The store **asks the orchestrator to authorize the payment**, with the order's number as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.
+5. **One payment per order.** When the orchestrator does not answer, the order awaits its payment, and placing it again asks again with the same key, which never charges twice. When it refuses the request, no payment exists, and the order fails at once. After a declined or failed payment, the customer tries another card with a new order; the cart is still there.
+6. **The cart is emptied once the order is placed**, unless the payment failed; then "Try another card" opens the checkout again with the same details (D-020).
+7. **The order page follows an order that waits for its payment**: it reads the order again every 5 seconds, for up to 10 minutes, and shows how it ended without a reload. A check that fails changes nothing on the page; "Check again" or "Try the payment again" are still there (D-021).
 
 ## Order lifecycle
 
 | Order status         | Payment                                   | Meaning                                                                                  |
 | -------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `PendingPayment`     | being created                             | The order exists; the payment was not answered yet.                                     |
+| `AwaitingPayment`    | being created                             | The order exists; the orchestrator has not answered its payment yet.                     |
 | `PaymentPending`     | `Unknown`                                 | The processor did not answer. The store waits for the webhook, never creates another payment. |
 | `Paid`               | `Authorized`                              | The money is held. The order can be shipped or cancelled.                                |
 | `PaymentFailed`      | `Declined` or `Failed`                    | No money was held. The stock is released; the customer can try another card.            |
@@ -60,9 +64,12 @@ This store sells computer components and takes its payments through the [payment
 - The orchestrator sends every payment event to the store's endpoint, signed with the endpoint's secret (Standard Webhooks).
 - The store **rejects** a request whose signature is wrong or whose timestamp is more than 5 minutes away, and **answers 2xx quickly** to every valid one, so the orchestrator does not retry it.
 - **Each event is applied once:** its `webhook-id` is stored in an inbox, and a repeated delivery is acknowledged without being applied again.
+- **Events arrive in any order.** Each carries its number for the payment (1, 2, 3…): an older one changes nothing, and a newer one moves the order forward, even past a step whose event has not arrived. When an event contradicts the order (an authorized payment for an order whose payment failed), the store asks the orchestrator for the payment and follows it, or keeps it as a conflict for a person; if the orchestrator cannot be asked, the event is answered `503` and delivered again.
+- **An event the store cannot apply now** (no secret set, the order changing at that moment) is answered `503`: the orchestrator delivers it again later.
+- **The store asks again on its own.** Every minute, it asks the orchestrator, with the same key, about orders that have waited a minute or more for an answer or with an unknown payment. A customer who closed the tab still gets the order paid, or failed with its stock back (D-021).
 
 ## Back office
 
-- Only signed-in admins see it.
-- The order list, newest first, filtered by status.
-- From an order: **ship** (captures the payment), **cancel** (voids it), **refund** part or all of a shipped order. Each action is idempotent: sending it twice does it once.
+- **Only the signed-in admin sees it.** There is one admin, set in the backend's environment; without a password the back office is off. The session ends after an hour without use, or when the store restarts. After 5 failed sign-ins in 5 minutes, an address waits until they end (D-022).
+- The order list, newest first, filtered by status, or by the ones with money to release.
+- From an order: **ship** (captures the payment), **cancel** (voids it), **refund** part or all of a shipped order. Each action is idempotent: sending it twice does it once. The payment changes first, in the orchestrator, and the order follows it; when the orchestrator does not confirm, nothing is assumed and the admin tries again (D-023). An order that failed or was cancelled while its payment holds money is marked, and the admin releases that money (D-024).

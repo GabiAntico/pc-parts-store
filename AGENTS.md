@@ -19,14 +19,39 @@ A small **online store of computer components** that takes its payments through 
 8. **Every schema change ships with a Flyway migration**. Never edit an applied migration; add a new one.
 9. **Never bump versions, edit `CHANGELOG.md` or create tags by hand**: release-please owns them (D-006).
 10. **Use the owner's personal GitHub identity** (`GabiAntico`, noreply email). Check `git config user.email` and `gh auth status` before committing or using `gh`.
-11. **Record new architecture or technology decisions** in `docs/DECISIONS.md`, and product rule changes in `docs/PRODUCT.md`, in the same PR.
+11. **No AI attribution**: commits, PRs, issues, comments and docs never carry a `Co-Authored-By` trailer for an AI tool or a line such as "Generated with" an AI tool. The owner is the only author. The AI review posts as the owner's own GitHub App, by design (D-007, D-014).
+12. **Record new architecture or technology decisions** in `docs/DECISIONS.md`, and product rule changes in `docs/PRODUCT.md`, in the same PR.
 
 ## Repository layout
 
 ```
 .
-├── backend/                  # Spring Boot API (Java, Maven wrapper)          — added by its skeleton PR
-├── frontend/                 # Angular + Tailwind CSS store and back office   — added by its skeleton PR
+├── backend/                  # Spring Boot API (Java 25, Maven wrapper)
+│   ├── src/main/java/io/github/gabiantico/pcpartsstore/
+│   │   ├── <feature>/        # catalog, cart, order, payment, admin: domain, application, infrastructure, web (D-013)
+│   │   └── shared/           # what every feature uses (OpenAPI, errors)
+│   ├── src/main/resources/db/migration/  # Flyway migrations: V<n>__<description>.sql
+│   ├── src/test/java/…       # unit, integration (Testcontainers) and ArchUnit tests
+│   ├── .java-version         # the JDK CI uses
+│   └── Dockerfile
+├── frontend/                 # Angular 22 + Tailwind CSS 4: the store and the back office
+│   ├── src/app/
+│   │   ├── features/<feature>/  # one folder per page or flow: home, catalog, cart… (D-015)
+│   │   ├── layout/           # the header and the footer
+│   │   └── shared/           # what every feature uses (theme, page titles)
+│   ├── src/styles.css        # Tailwind, the brand colors and the dark variant
+│   ├── nginx/                # the container's web server: /api forwarded to the backend, security headers
+│   ├── .nvmrc                # the Node version CI uses
+│   └── Dockerfile
+├── compose.yaml              # the local environment: PostgreSQL, the store and the orchestrator (D-016)
+├── compose/                  # files the local environment mounts (the database init script)
+├── e2e/                      # end-to-end tests (Playwright) of the store with the orchestrator (D-026)
+├── render.yaml               # the public demo on Render: two Docker web services (D-027)
+├── scripts/
+│   ├── check-in-docker.sh    # CI checks inside containers (D-012)
+│   ├── e2e.sh                # end-to-end tests in an environment of their own (D-026)
+│   ├── fetch-orchestrator.sh # the orchestrator's source for Docker Compose
+│   └── setup-local-payments.sh # connects the store to the local orchestrator: merchant and webhooks
 ├── docs/
 │   ├── PRODUCT.md            # what the store does: catalog, checkout, order lifecycle, webhooks
 │   └── DECISIONS.md          # decision log
@@ -36,7 +61,41 @@ A small **online store of computer components** that takes its payments through 
 
 ## Commands
 
-Each application's commands are added here by the PR that creates it. **Before opening a PR**, the checks that CI runs must pass (D-005).
+**Backend**, from `backend/` (JDK 25; the wrapper downloads Maven):
+
+| Command                                     | Purpose                                                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| `./mvnw spotless:apply`                     | Format the code                                                         |
+| `./mvnw spotless:check verify`              | Check formatting, build and run every test, as CI does (needs Docker)  |
+| `./mvnw spring-boot:test-run`               | Run the API at `http://localhost:8080` against a PostgreSQL started by Testcontainers |
+| `./mvnw spring-boot:run`                    | Run the API against the database in `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` |
+
+The API serves its health at `/actuator/health/liveness` and `/actuator/health/readiness`, and its docs at `/swagger-ui.html` (D-013).
+
+**Frontend**, from `frontend/` (Node 26):
+
+| Command                 | Purpose                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `npm ci`                | Install the exact dependencies in `package-lock.json`                         |
+| `npm start`             | Serve the app at `http://localhost:4200`; `/api` goes to the backend on 8080 |
+| `npm run format`        | Format the code with Prettier (Tailwind classes sorted)                       |
+| `npm run format:check`, `npm run lint`, `npm test`, `npm run build` | The frontend checks CI runs           |
+
+**Local environment**, from the repository root (Docker and Git; D-016):
+
+| Command                                  | Purpose                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------- |
+| `cp .env.example .env`                   | Once: then set `POSTGRES_PASSWORD`                                         |
+| `scripts/fetch-orchestrator.sh`          | Put the orchestrator's source at `ORCHESTRATOR_REF` in `.orchestrator/`    |
+| `docker compose up --build`              | Start PostgreSQL, the store (8070, API on 8090) and the orchestrator (API 8080, panel 8081) |
+| `docker compose down`                    | Stop everything; add `--volumes` to delete the data too                    |
+| `scripts/setup-local-payments.sh`        | Once, with Compose running: sign the store up in the local orchestrator and send its webhooks to the backend; writes the keys and the webhook secret into `.env` |
+
+**Everything**, from the repository root: `scripts/check-in-docker.sh` runs the CI checks inside containers, for hosts that cannot run them (D-012).
+
+**End to end**, from the repository root: `scripts/e2e.sh` starts the store and the orchestrator in a Compose project of its own, tests them in a browser and deletes everything (D-026). `KEEP=1` leaves it running, and other arguments go to `playwright test`, such as `-g webhook`. Run it when a change touches the checkout, the payments, the webhooks or the back office.
+
+**Before opening a PR**, the checks that CI runs must pass (D-005).
 
 ## Working in small increments (D-010)
 

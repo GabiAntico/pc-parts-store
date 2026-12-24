@@ -1,0 +1,75 @@
+# The store's settings. Connection details and secrets never live here: they come from the environment
+# (SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD…), D-009.
+spring:
+  application:
+    name: pc-parts-store
+  autoconfigure:
+    # The back office has its own sign-in (D-022): no default user with a generated password.
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true
+  jpa:
+    # No lazy loading while the response is written: each use case loads what it needs (D-013).
+    open-in-view: false
+    properties:
+      # A page of products loads its specifications in one more query, not one per product.
+      hibernate.default_batch_fetch_size: 50
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that the entities match it.
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    # Errors as RFC 9457 problem details (application/problem+json), D-013.
+    problemdetails:
+      enabled: true
+
+server:
+  # Behind nginx or Render, the client's address and scheme come in X-Forwarded-*, trusted only from a private address.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      # The back office's session (D-022): in memory, ended by an hour without use.
+      timeout: 1h
+      tracking-modes: cookie
+      cookie:
+        name: admin-session
+        path: /api/v1/admin
+        http-only: true
+        same-site: strict
+        # Off only where the store is served without HTTPS, as in the local Docker Compose.
+        secure: ${SESSION_COOKIE_SECURE:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness; readiness includes the database.
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, db
+
+store:
+  admin:
+    # The back office's one admin (D-022), from the environment. Without a password it is off.
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+  orchestrator:
+    # The payment orchestrator's API, and the store's API key there (D-011): from the environment.
+    base-url: ${ORCHESTRATOR_URL:http://localhost:8080}
+    api-key: ${ORCHESTRATOR_API_KEY:}
+    # Checks the orchestrator's webhooks (D-021): written by scripts/setup-local-payments.sh, never logged.
+    webhook-secret: ${ORCHESTRATOR_WEBHOOK_SECRET:}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    csrf:
+      # Sends the XSRF-TOKEN cookie back as a header, as the back office's pages do.
+      enabled: true

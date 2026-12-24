@@ -1,0 +1,110 @@
+# Local environment (D-016): the store and the payment orchestrator it pays through, on one machine.
+#   cp .env.example .env            # then set POSTGRES_PASSWORD
+#   scripts/fetch-orchestrator.sh   # the orchestrator's source, at a release tag
+#   docker compose up --build
+#
+# Store:                http://localhost:8070          (its API is at /api, through the frontend)
+# Store API:            http://localhost:8090/swagger-ui.html
+# Orchestrator API:     http://localhost:8080/scalar
+# Orchestrator panel:   http://localhost:8081
+
+name: pc-parts-store
+
+# The orchestrator is built from its source at a release tag (scripts/fetch-orchestrator.sh), so the store is
+# tested against a version that exists. ORCHESTRATOR_SOURCE can point to a local checkout instead (D-016).
+x-orchestrator-source: &orchestrator-source ${ORCHESTRATOR_SOURCE:-./.orchestrator}
+
+services:
+  # One PostgreSQL server with a database for each application: "store" and "orchestrator".
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_DB: store
+    # Not published: only the containers use it. To look inside: docker compose exec postgres psql -U postgres -d store
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./compose/postgres/create-orchestrator-database.sql:/docker-entrypoint-initdb.d/create-orchestrator-database.sql:ro
+    healthcheck:
+      test: pg_isready -U postgres -d store
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/store
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      # The store pays through the orchestrator below, as its merchant (scripts/setup-local-payments.sh).
+      ORCHESTRATOR_URL: http://orchestrator-api:8080
+      ORCHESTRATOR_API_KEY: ${ORCHESTRATOR_API_KEY:-}
+      ORCHESTRATOR_WEBHOOK_SECRET: ${ORCHESTRATOR_WEBHOOK_SECRET:-}
+      # The back office's admin (D-022). Without a password it is off.
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Served without HTTPS here, where not every browser sends a Secure cookie.
+      SESSION_COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8090}:8080"
+    # The image has no curl: bash asks for readiness over a plain TCP connection.
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\r\n\r\n' >&3 && grep -q '"status":"UP"' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    environment:
+      API_UPSTREAM: http://backend:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8070}:8080"
+
+  orchestrator-api:
+    build:
+      context: *orchestrator-source
+      dockerfile: src/PaymentOrchestrator.Api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Development lets webhooks go to plain http and to hosts inside this network, such as the store's
+      # backend. Never in a deployment (the orchestrator's D-029).
+      ASPNETCORE_ENVIRONMENT: Development
+      Database__Provider: Postgres
+      Database__MigrateOnStartup: "true"
+      ConnectionStrings__PaymentOrchestrator: Host=postgres;Database=orchestrator;Username=postgres;Password=${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${ORCHESTRATOR_API_PORT:-8080}:8080"
+
+  orchestrator-panel:
+    build:
+      context: *orchestrator-source
+      dockerfile: src/PaymentOrchestrator.Web/Dockerfile
+    depends_on:
+      - orchestrator-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      PanelApi__BaseUrl: http://orchestrator-api:8080/
+      DataProtection__KeysDirectory: /keys
+    ports:
+      - "127.0.0.1:${ORCHESTRATOR_PANEL_PORT:-8081}:8080"
+    volumes:
+      - orchestrator-panel-keys:/keys
+
+volumes:
+  postgres-data:
+  orchestrator-panel-keys:

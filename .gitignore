@@ -34,3 +34,6 @@ Thumbs.db
 
 # Local handoff fallback (incremental-handoff skill)
 .handoff/
+
+# The payment orchestrator's source for Docker Compose (scripts/fetch-orchestrator.sh)
+/.orchestrator/

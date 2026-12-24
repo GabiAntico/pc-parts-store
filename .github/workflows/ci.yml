@@ -24,6 +24,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # The store and the payment orchestrator in Docker Compose, with a browser (D-026).
+  e2e:
+    name: End to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: End-to-end tests
+        run: scripts/e2e.sh
+      - name: Screenshots of the failures
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-failures
+          path: e2e/test-results
+          if-no-files-found: ignore
+
   # One job for both applications, so the rulesets require a single check, as in the payment orchestrator.
   checks:
     name: Build, format and test
@@ -32,31 +49,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Each application's steps run once it exists: the backend and the frontend skeletons land in their
-      # own PRs (plan issue #1). The conditions go away when both are in.
-
       # Backend: Java + Spring Boot, built with the Maven wrapper.
       - uses: actions/setup-java@v5
-        if: hashFiles('backend/pom.xml') != ''
         with:
           distribution: temurin
           java-version-file: backend/.java-version
           cache: maven
       - name: Backend format, build and test
-        if: hashFiles('backend/pom.xml') != ''
         working-directory: backend
         # Integration tests start PostgreSQL with Testcontainers: ubuntu runners ship with Docker.
         run: ./mvnw --batch-mode --no-transfer-progress spotless:check verify
 
       # Frontend: Angular + Tailwind CSS.
       - uses: actions/setup-node@v5
-        if: hashFiles('frontend/package.json') != ''
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Frontend lint, format, test and build
-        if: hashFiles('frontend/package.json') != ''
         working-directory: frontend
         run: |
           npm ci
@@ -67,8 +77,11 @@ jobs:
 
       # The images used by Docker Compose and the deploy must keep building.
       - name: Backend image
-        if: hashFiles('backend/Dockerfile') != ''
         run: docker build --file backend/Dockerfile --tag pc-parts-store-backend:ci backend
       - name: Frontend image
-        if: hashFiles('frontend/Dockerfile') != ''
         run: docker build --file frontend/Dockerfile --tag pc-parts-store-frontend:ci frontend
+      # The local environment must stay valid. The password is a placeholder: config never starts anything.
+      - name: Compose file is valid
+        env:
+          POSTGRES_PASSWORD: placeholder
+        run: docker compose config --quiet

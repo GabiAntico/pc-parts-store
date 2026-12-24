@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/*
+ * Dark mode follows the system unless the visitor picks a theme: the theme service then puts `light`
+ * or `dark` on <html> (D-015). Without JavaScript, the system's choice still applies.
+ */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not(.light, .light *)) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* The brand: a cool blue, readable on white and on the dark surface. */
+  --color-brand-50: oklch(97% 0.014 254.6);
+  --color-brand-100: oklch(93.2% 0.032 255.6);
+  --color-brand-300: oklch(80.9% 0.105 251.8);
+  --color-brand-400: oklch(70.7% 0.165 254.6);
+  --color-brand-500: oklch(62.3% 0.214 259.8);
+  --color-brand-600: oklch(54.6% 0.245 262.9);
+  --color-brand-700: oklch(48.8% 0.243 264.4);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html:where(.dark) {
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:where(:not(.light)) {
+      color-scheme: dark;
+    }
+  }
+
+  body {
+    @apply bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "pc-parts-store-e2e",
+  "private": true,
+  "description": "End-to-end tests of the store with the payment orchestrator, in Docker Compose (D-026). Run by scripts/e2e.sh.",
+  "type": "module",
+  "scripts": {
+    "check": "prettier --check . && tsc --noEmit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2"
+  }
+}
