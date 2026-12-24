@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Cart, MAX_LINES } from './cart';
+import { Cart, MAX_LINES, MAX_SLUG_LENGTH } from './cart';
 
 describe('Cart', () => {
   beforeEach(() => localStorage.clear());
@@ -83,6 +83,7 @@ describe('Cart', () => {
         { product: 'cpu', quantity: 5 },
         { product: 'ram', quantity: 11 },
         { product: '', quantity: 1 },
+        { product: 'x'.repeat(MAX_SLUG_LENGTH + 1), quantity: 1 },
         { product: 'gpu', quantity: '1' },
         null,
         'ssd',

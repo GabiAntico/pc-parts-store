@@ -9,6 +9,7 @@ export interface CartLine {
 /** The backend's limits (cart/domain/CartLine, cart/web/CartController). */
 export const MAX_QUANTITY = 10;
 export const MAX_LINES = 50;
+export const MAX_SLUG_LENGTH = 120;
 
 const STORAGE_KEY = 'cart';
 
@@ -110,6 +111,7 @@ function isLine(item: unknown): item is CartLine {
   return (
     typeof line?.product === 'string' &&
     line.product.length > 0 &&
+    line.product.length <= MAX_SLUG_LENGTH &&
     Number.isInteger(line.quantity) &&
     line.quantity! >= 1 &&
     line.quantity! <= MAX_QUANTITY

@@ -169,6 +169,23 @@ describe('CartPage', () => {
     );
   });
 
+  it('offers to empty a cart the backend refuses', async () => {
+    cart.add('amd-ryzen-7-9800x3d');
+    const harness = await open();
+    http
+      .expectOne(QUOTE_URL)
+      .flush({ code: 'cart.duplicate_product' }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+
+    const alert = harness.routeNativeElement!.querySelector('[role="alert"]')!;
+    expect(text(alert)).toContain('Your cart could not be read');
+    alert.querySelector('button')!.click();
+    await harness.fixture.whenStable();
+
+    expect(cart.lines()).toEqual([]);
+    expect(text(harness.routeNativeElement)).toContain('Your cart is empty.');
+  });
+
   it('offers to try again when the prices cannot be loaded', async () => {
     cart.add('amd-ryzen-7-9800x3d');
     const harness = await open();

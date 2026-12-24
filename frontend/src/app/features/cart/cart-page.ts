@@ -26,10 +26,19 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
         role="alert"
         class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>The cart's prices could not be loaded.</p>
-        <button type="button" class="mt-2 font-medium underline" (click)="quote.reload()">
-          Try again
-        </button>
+        @if (rejected()) {
+          <p>
+            Your cart could not be read: it may have been saved by an older version of the store.
+          </p>
+          <button type="button" class="mt-2 font-medium underline" (click)="cart.clear()">
+            Empty the cart
+          </button>
+        } @else {
+          <p>The cart's prices could not be loaded.</p>
+          <button type="button" class="mt-2 font-medium underline" (click)="quote.reload()">
+            Try again
+          </button>
+        }
       </div>
     } @else if (shown(); as current) {
       <div
@@ -165,6 +174,11 @@ export class CartPage {
     const body: QuoteRequest = { lines };
     return { url: QUOTE_URL, method: 'POST', body };
   });
+
+  /** The backend refused the cart itself (400): trying again would not help, so the page offers to empty it. */
+  protected readonly rejected = computed(
+    () => (this.quote.error() as { status?: number } | undefined)?.status === 400,
+  );
 
   /** The last quote stays on screen while the next one loads, so changing a quantity does not blank the page. */
   protected readonly shown = linkedSignal<CartQuote | undefined, CartQuote | undefined>({
