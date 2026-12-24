@@ -11,6 +11,23 @@ The orchestrator shows the provider's side of online payments; this store shows 
 
 **Status:** being built. The plan and its progress are in the [plan issue](https://github.com/GabiAntico/pc-parts-store/issues/1).
 
+## Run it locally
+
+You need Docker and Git. Everything runs in containers: the store, and the payment orchestrator it pays through, built from its source at a release tag (D-016).
+
+```bash
+cp .env.example .env            # then set POSTGRES_PASSWORD
+scripts/fetch-orchestrator.sh   # the orchestrator's source, at a release tag
+docker compose up --build
+```
+
+| What                 | Where                                   |
+| -------------------- | --------------------------------------- |
+| The store            | http://localhost:8070                   |
+| The store's API docs | http://localhost:8090/swagger-ui.html   |
+| The orchestrator API | http://localhost:8080/scalar            |
+| Its merchant panel   | http://localhost:8081                   |
+
 ## Stack
 
 - **Backend:** Java 25, Spring Boot 4.2, Spring Data JPA, Flyway and PostgreSQL; tests with JUnit and Testcontainers.

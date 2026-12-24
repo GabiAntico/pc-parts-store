@@ -157,3 +157,24 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **A component library** (Angular Material, PrimeNG): Tailwind is the chosen framework (D-002), and the store needs few components.
   - **The API's address in an environment file:** it would be fixed at build time, and the API would then need CORS.
   - **A hash for Angular's inline script in the CSP:** it changes with every build, and a stale one would leave the page without styles.
+
+## D-016 — The local environment: the store and the orchestrator in Docker Compose
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **`compose.yaml` runs the whole integration on one machine:**
+    - PostgreSQL 18;
+    - the store's backend and frontend, built from this repository;
+    - the payment orchestrator's API and merchant panel.
+
+    The browser reaches the store at `http://localhost:8070`, and the store's API through it at `/api` (D-015). The backend is also published on 8090 for its Swagger UI.
+  - **One PostgreSQL server, one database per application:** `store` (`POSTGRES_DB`) and `orchestrator` (an init script). Each application owns its schema, as in a deployment, and the machine runs one database server instead of two. The orchestrator runs on its PostgreSQL provider, the one its demo deploys.
+  - **The orchestrator is built from its source at a release tag.** `scripts/fetch-orchestrator.sh` clones `ORCHESTRATOR_REF` (default `v1.2.0`) into `.orchestrator/`, which Git ignores, and Compose builds the images from there. The store is therefore always tested against a version that exists. `ORCHESTRATOR_SOURCE` can point to another checkout instead: that is how a change to both repositories (plan PR 6) is tried before the orchestrator releases it.
+  - **The orchestrator runs as `Development`,** which lets its webhooks go to plain http and to hosts inside the Compose network, such as `http://backend:8080`. Its own D-029 keeps that out of any deployment.
+  - **Secrets stay in `.env`,** which Git ignores. `.env.example` lists the settings: only `POSTGRES_PASSWORD` is required.
+  - **The backend's health check** asks readiness over bash's `/dev/tcp`, because the JRE image has no curl or wget.
+  - **CI checks that `compose.yaml` stays valid** (`docker compose config`).
+- **Rejected alternatives:**
+  - **A Git URL as the build context** (`https://github.com/…git#v1.2.0`): BuildKit supports it, but Docker Compose 5 on Windows reads it as a local path and fails. The owner works on Windows.
+  - **SQL Server for the orchestrator,** as in its own `compose.yaml`: a second database server, heavier, and not the engine its demo runs on.
+  - **Images of the orchestrator published to a registry:** the orchestrator does not publish any yet, and building from a tag gives the same guarantee.
