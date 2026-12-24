@@ -135,3 +135,9 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Rejected alternatives:**
   - **Package by layer** (`controllers`, `services`, `repositories` at the top): a change to one feature touches every package, and nothing keeps features apart.
   - **Spring Modulith:** it does the same job as the ArchUnit rules, but adds a framework to learn before the first feature exists.
+
+## D-014 — No AI attribution in the history
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** commits, PRs, issues, comments and docs never carry a `Co-Authored-By` trailer for an AI tool, or a "Generated with" line naming one (golden rule 11). The owner is the only author of the repository. Lines that tools such as release-please or Spring Initializr write about their own output are not AI attribution, and may stay.
+- **Reason:** the owner answers for every change, and the history shows one author. This rule does not hide the AI review: the reviewer posts in the open, as the owner's own GitHub App, and its workflow is in the repository (D-007).
