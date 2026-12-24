@@ -61,6 +61,8 @@ export interface Order {
   readonly shippingAddress: ShippingAddress;
   readonly lines: readonly OrderLine[];
   readonly total: Money;
+  /** Everything given back so far. */
+  readonly refunded: Money;
   readonly testCard: { readonly id: string; readonly label: string } | null;
   /**
    * Null until the orchestrator answers. Its status is the payment's (authorized, declined, failed, unknown…),

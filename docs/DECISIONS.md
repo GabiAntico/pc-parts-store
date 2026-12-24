@@ -342,3 +342,17 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Rejected alternatives:**
   - **Releasing by itself when the event arrives:** the disagreement means something unexpected happened. A person looks before money moves.
   - **Reviving the failed order:** its stock went back and may be sold, and the customer was told that it failed.
+
+## D-025 — The back office's pages
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **They are part of the store's frontend**, under `/admin`: the sign-in, the order list and one order. Every page is lazy-loaded (D-015), so a customer's browser downloads none of them, only the guards and the interceptor below.
+  - **The backend decides, the pages follow.** A guard asks `GET /api/v1/admin/session` before opening a page, and sends whoever is not signed in to the sign-in page and back. That is for convenience: every request is checked by the backend (D-022). When the session ends with a page open, the next `401` leads to the sign-in page too.
+  - **Only a `/admin/…` address is followed after signing in.** `returnUrl` is in the address, so anyone could write it.
+  - **An order offers the `actions` the backend lists,** so the rules of D-023 and D-024 are written once.
+  - **Every action moves money, so none is done in one click:** the page says what will happen and asks first.
+  - **The page chooses each refund's id, and keeps it until the refund is known to be done** (D-023). Trying again after a lost answer is the same refund, even after closing the form.
+- **Rejected alternatives:**
+  - **A separate application:** a second build, image and deployment for three pages.
+  - **Keeping the session's state in `localStorage`:** it could say "signed in" after the session ended. The cookie is the session, and the backend knows.
