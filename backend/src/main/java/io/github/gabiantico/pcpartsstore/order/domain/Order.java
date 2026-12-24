@@ -110,6 +110,22 @@ public final class Order {
         return true;
     }
 
+    /**
+     * The orchestrator refused to create the order's payment, so there is none: the order failed. Only an order
+     * still awaiting its payment can be refused.
+     *
+     * @return whether the order changed
+     */
+    public boolean paymentRefused(String reason, Instant now) {
+        if (status != OrderStatus.AWAITING_PAYMENT || paymentId != null) {
+            return false;
+        }
+        status = OrderStatus.PAYMENT_FAILED;
+        paymentStatusReason = reason;
+        updatedAt = now;
+        return true;
+    }
+
     /** Whether {@code lines} (slug and quantity, in order) and the rest are what this order was placed with. */
     public boolean placedWith(
             List<ProductQuantity> lines,

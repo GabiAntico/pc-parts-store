@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationRequest;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
+import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
@@ -80,19 +81,44 @@ class OrchestratorPaymentGatewayTests {
         assertThat(orchestrator.paymentsCreated()).isEqualTo(1);
     }
 
+    // A payment may exist, or a later try may get past it: the same key finds out.
     @ParameterizedTest
     @CsvSource({
         "409, key_in_use",
         "401, api_key_rejected",
+        "403, api_key_rejected",
         "503, orchestrator_503",
         "500, orchestrator_500",
         "429, orchestrator_429",
-        "422, orchestrator_422"
+        "408, orchestrator_408"
     })
-    void any_other_answer_is_no_answer_to_rely_on(int status, String reason) {
+    void an_answer_a_later_try_may_get_past_is_no_answer_to_rely_on(int status, String reason) {
         orchestrator.answerWith(status);
 
         assertThat(gateway.authorize(REQUEST)).isEqualTo(new Unanswered(reason));
+    }
+
+    // Refused before any payment was created, for a body every try of the order repeats.
+    @ParameterizedTest
+    @CsvSource({"400", "404", "422"})
+    void a_request_the_orchestrator_refuses_has_no_payment(int status) {
+        orchestrator.answerWith(status, "validation.failed");
+
+        assertThat(gateway.authorize(REQUEST)).isEqualTo(new Refused("orchestrator_" + status));
+    }
+
+    @Test
+    void a_key_used_for_another_payment_is_not_a_refusal_since_that_payment_exists() {
+        orchestrator.answerWith(422, "idempotency.key_reused");
+
+        assertThat(gateway.authorize(REQUEST)).isEqualTo(new Unanswered("key_reused"));
+    }
+
+    @Test
+    void a_422_with_no_readable_problem_is_a_refusal() {
+        orchestrator.answerWith(422);
+
+        assertThat(gateway.authorize(REQUEST)).isEqualTo(new Refused("orchestrator_422"));
     }
 
     @Test

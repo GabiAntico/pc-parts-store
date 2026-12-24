@@ -35,6 +35,7 @@ public final class FakeOrchestrator implements AutoCloseable {
     private final List<Received> received = new CopyOnWriteArrayList<>();
     private final Map<String, String> payments = new ConcurrentHashMap<>();
     private volatile Integer answerStatus;
+    private volatile String answerCode;
     private volatile Duration delay = Duration.ZERO;
 
     private FakeOrchestrator(HttpServer server) {
@@ -71,6 +72,13 @@ public final class FakeOrchestrator implements AutoCloseable {
     /** From now on, answers {@code status} with no body and creates nothing, as when it is down (503). */
     public void answerWith(int status) {
         answerStatus = status;
+        answerCode = null;
+    }
+
+    /** From now on, answers {@code status} with a problem whose code is {@code code}, and creates nothing. */
+    public void answerWith(int status, String code) {
+        answerStatus = status;
+        answerCode = code;
     }
 
     /** From now on, creates the payment but answers only after {@code delay}: an answer that comes too late. */
@@ -83,6 +91,7 @@ public final class FakeOrchestrator implements AutoCloseable {
         received.clear();
         payments.clear();
         answerStatus = null;
+        answerCode = null;
         delay = Duration.ZERO;
     }
 
@@ -99,7 +108,17 @@ public final class FakeOrchestrator implements AutoCloseable {
             received.add(new Received(headers.getFirst("X-Api-Key"), key, body));
             var status = answerStatus;
             if (status != null) {
-                exchange.sendResponseHeaders(status, -1);
+                var code = answerCode;
+                if (code == null) {
+                    exchange.sendResponseHeaders(status, -1);
+                    return;
+                }
+                var problem = "{\"status\": %d, \"code\": \"%s\"}"
+                        .formatted(status, code)
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/problem+json");
+                exchange.sendResponseHeaders(status, problem.length);
+                exchange.getResponseBody().write(problem);
                 return;
             }
             var payment = payments.computeIfAbsent(key, ignored -> payment(body));

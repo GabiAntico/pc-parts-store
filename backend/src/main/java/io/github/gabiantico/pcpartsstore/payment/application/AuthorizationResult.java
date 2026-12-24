@@ -18,4 +18,10 @@ public sealed interface AuthorizationResult {
      * may not exist; trying again with the same idempotency key is safe and finds out.
      */
     record Unanswered(String reason) implements AuthorizationResult {}
+
+    /**
+     * The orchestrator refused the request (a bad request, a broken rule), so it created no payment for it, and trying
+     * again with the same request will not help.
+     */
+    record Refused(String reason) implements AuthorizationResult {}
 }

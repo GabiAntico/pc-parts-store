@@ -148,6 +148,37 @@ class CheckoutApiTests {
     }
 
     @Test
+    void a_payment_the_orchestrator_refuses_fails_the_order_and_puts_the_stock_back() {
+        var id = UUID.randomUUID();
+        var body = checkout("approved", line(RYZEN, 1));
+        orchestrator.answerWith(400, "validation.failed");
+
+        var response = place(id, body);
+        orchestrator.reset();
+        var again = place(id, body);
+
+        assertThat(response.status()).isEqualTo(201);
+        assertThat(response.<String>json("$.status")).isEqualTo("payment_failed");
+        assertThat(response.<String>json("$.payment.status")).isEqualTo("refused");
+        assertThat(response.<String>json("$.payment.reason")).isEqualTo("orchestrator_400");
+        assertThat(stock(RYZEN)).isEqualTo(seededStock.get(RYZEN));
+        // Failed is final: sending it again asks for nothing.
+        assertThat(again.<String>json("$.status")).isEqualTo("payment_failed");
+        assertThat(orchestrator.received()).isEmpty();
+    }
+
+    @Test
+    void a_rejected_api_key_keeps_the_order_awaiting_its_payment() {
+        orchestrator.answerWith(401);
+
+        var response = place(UUID.randomUUID(), checkout("approved", line(RYZEN, 1)));
+
+        assertThat(response.<String>json("$.status")).isEqualTo("awaiting_payment");
+        assertThat(response.<Object>json("$.payment")).isNull();
+        assertThat(stock(RYZEN)).isEqualTo(seededStock.get(RYZEN) - 1);
+    }
+
+    @Test
     void sending_a_paid_order_again_returns_it_and_charges_nothing() {
         var id = UUID.randomUUID();
         var body = checkout("approved", line(RYZEN, 1));

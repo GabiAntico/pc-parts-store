@@ -141,6 +141,28 @@ class OrderTests {
     }
 
     @Test
+    void an_order_whose_payment_was_refused_failed_with_no_payment() {
+        var order = order();
+
+        assertThat(order.paymentRefused("orchestrator_400", NOW.plusSeconds(1))).isTrue();
+
+        assertThat(order.status()).isEqualTo(OrderStatus.PAYMENT_FAILED);
+        assertThat(order.paymentId()).isEmpty();
+        assertThat(order.paymentStatus()).isEmpty();
+        assertThat(order.paymentStatusReason()).contains("orchestrator_400");
+        assertThat(order.updatedAt()).isEqualTo(NOW.plusSeconds(1));
+    }
+
+    @Test
+    void an_order_with_a_payment_is_never_refused() {
+        var order = order();
+        order.paymentAnswered(UUID.randomUUID(), PaymentStatus.UNKNOWN, "processor_timeout", NOW);
+
+        assertThat(order.paymentRefused("orchestrator_400", NOW)).isFalse();
+        assertThat(order.status()).isEqualTo(OrderStatus.PAYMENT_PENDING);
+    }
+
+    @Test
     void an_order_has_one_payment() {
         var order = order();
         order.paymentAnswered(UUID.randomUUID(), PaymentStatus.UNKNOWN, null, NOW);

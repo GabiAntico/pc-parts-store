@@ -15,7 +15,7 @@ import java.util.UUID;
  * @param number the order's number for people, such as PCPS-001001: the payment's reference in the orchestrator
  * @param status awaiting_payment, payment_pending, paid, payment_failed, shipped, cancelled, partially_refunded
  *     or refunded
- * @param payment null until the orchestrator answers
+ * @param payment null until the orchestrator answers; its status is {@code refused} when it created no payment
  */
 record OrderResponse(
         UUID id,
@@ -29,11 +29,14 @@ record OrderResponse(
         PaymentResponse payment,
         Instant createdAt) {
 
+    static final String REFUSED = "refused";
+
     static OrderResponse from(Order order) {
+        var reason = order.paymentStatusReason().orElse(null);
         var payment = order.paymentStatus()
-                .map(status -> new PaymentResponse(
-                        snake(status.name()), order.paymentStatusReason().orElse(null)))
-                .orElse(null);
+                .map(status -> new PaymentResponse(snake(status.name()), reason))
+                // No payment, but a reason: the orchestrator refused to create one.
+                .orElse(reason == null ? null : new PaymentResponse(REFUSED, reason));
         return new OrderResponse(
                 order.id(),
                 order.reference(),
@@ -77,6 +80,9 @@ record OrderResponse(
 
     record TestCardResponse(String id, String label) {}
 
-    /** @param reason why it is declined, failed or unknown, such as insufficient_funds */
+    /**
+     * @param status the payment's status in the orchestrator, in lowercase, or {@code refused}
+     * @param reason why it is declined, failed, unknown or refused, such as insufficient_funds
+     */
     record PaymentResponse(String status, String reason) {}
 }

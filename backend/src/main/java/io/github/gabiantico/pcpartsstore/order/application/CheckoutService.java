@@ -8,6 +8,8 @@ import io.github.gabiantico.pcpartsstore.order.domain.OrderLine;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationRequest;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
+import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
+import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
 import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
 import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
 import java.time.Clock;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -147,16 +150,22 @@ public class CheckoutService {
         }
         var result = payments.authorize(new AuthorizationRequest(
                 order.total(), order.paymentMethodToken(), order.reference(), order.idempotencyKey()));
-        if (!(result instanceof Answered answered)) {
-            log.info("Order {} awaits its payment: {}", order.reference(), result);
-            return order;
+        Predicate<Order> apply;
+        switch (result) {
+            case Answered answered ->
+                apply = current -> current.paymentAnswered(
+                        answered.paymentId(), answered.status(), answered.statusReason(), clock.instant());
+            // No payment was created, so failing the order and returning its stock is safe.
+            case Refused refused -> apply = current -> current.paymentRefused(refused.reason(), clock.instant());
+            case Unanswered unanswered -> {
+                log.info("Order {} awaits its payment: {}", order.reference(), unanswered.reason());
+                return order;
+            }
         }
         try {
             return transaction.execute(status -> {
                 var current = orders.find(order.id()).orElseThrow();
-                var changed = current.paymentAnswered(
-                        answered.paymentId(), answered.status(), answered.statusReason(), clock.instant());
-                if (changed) {
+                if (apply.test(current)) {
                     if (current.status() == OrderStatus.PAYMENT_FAILED) {
                         catalog.returnStock(units(current.lines()));
                     }
@@ -165,7 +174,7 @@ public class CheckoutService {
                 return current;
             });
         } catch (OptimisticLockingFailureException exception) {
-            // Another request applied the same answer first: the order is as that one left it.
+            // Another request changed the order first: it is as that one left it.
             return find(order.id()).orElseThrow();
         }
     }

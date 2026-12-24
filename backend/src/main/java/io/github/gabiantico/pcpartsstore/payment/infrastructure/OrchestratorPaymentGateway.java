@@ -3,11 +3,13 @@ package io.github.gabiantico.pcpartsstore.payment.infrastructure;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationRequest;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Answered;
+import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
 import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
 import io.github.gabiantico.pcpartsstore.payment.domain.PaymentStatus;
 import java.io.IOException;
 import java.net.http.HttpClient;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,11 @@ class OrchestratorPaymentGateway implements PaymentGateway {
     static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
     private static final Logger log = LoggerFactory.getLogger(OrchestratorPaymentGateway.class);
+
+    /** Answers that a later try may get past: a request timeout, too early, too many requests. */
+    private static final Set<Integer> TRANSIENT = Set.of(408, 425, 429);
+
+    private static final String KEY_REUSED = "idempotency.key_reused";
 
     private final boolean configured;
     private final RestClient http;
@@ -98,17 +105,36 @@ class OrchestratorPaymentGateway implements PaymentGateway {
             return new Unanswered("key_in_use");
         }
         if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
+            // Checked before the key is looked up, so it says nothing about a payment an earlier, unanswered try may
+            // have created. The order waits: once the key is fixed, a try with the same key finds out.
             log.error("The orchestrator rejected the store's API key (check ORCHESTRATOR_API_KEY)");
             return new Unanswered("api_key_rejected");
         }
         var code = response.getStatusCode().value();
-        if (response.getStatusCode().is5xxServerError() || code == HttpStatus.TOO_MANY_REQUESTS.value()) {
+        if (!response.getStatusCode().is4xxClientError() || TRANSIENT.contains(code)) {
             log.warn("The orchestrator answered {} for the payment of {}", code, reference);
-        } else {
-            // A request the orchestrator refuses (400, 422) is the store's bug: trying again will not help.
-            log.error("The orchestrator refused the payment of {} with {}", reference, code);
+            return new Unanswered("orchestrator_" + code);
         }
-        return new Unanswered("orchestrator_" + code);
+        if (code == 422 && KEY_REUSED.equals(problemCode(response))) {
+            // The key already has a payment, for another body: the store sent two bodies for one order, a bug. That
+            // payment may hold money, so the order waits for a person instead of failing.
+            log.error("The orchestrator has another payment for the key of {}", reference);
+            return new Unanswered("key_reused");
+        }
+        // Any other refusal (400, 404, 422 for a broken rule) comes before a payment is created, for this body and so
+        // for every try of this order, which always sends the same one: there is no payment, and none will be.
+        log.error("The orchestrator refused the payment of {} with {}", reference, code);
+        return new Refused("orchestrator_" + code);
+    }
+
+    /** The code of the orchestrator's problem answer, or null when it has none or cannot be read. */
+    private static String problemCode(ConvertibleClientHttpResponse response) {
+        try {
+            var problem = response.bodyTo(ProblemBody.class);
+            return problem == null ? null : problem.code();
+        } catch (RestClientException exception) {
+            return null;
+        }
     }
 
     /** {@code POST /api/v1/payments}: money in minor units, as the orchestrator takes it. */
@@ -116,4 +142,7 @@ class OrchestratorPaymentGateway implements PaymentGateway {
 
     /** The fields of the orchestrator's payment that the store reads. */
     record PaymentBody(UUID id, String status, String statusReason) {}
+
+    /** The field of the orchestrator's problem answers that the store reads. */
+    record ProblemBody(String code) {}
 }
