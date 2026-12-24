@@ -22,8 +22,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
       POSTGRES_DB: store
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+    # Not published: only the containers use it. To look inside: docker compose exec postgres psql -U postgres -d store
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./compose/postgres/create-orchestrator-database.sql:/docker-entrypoint-initdb.d/create-orchestrator-database.sql:ro
@@ -43,7 +42,7 @@ services:
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "${BACKEND_PORT:-8090}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8090}:8080"
     # The image has no curl: bash asks for readiness over a plain TCP connection.
     healthcheck:
       test:
@@ -63,7 +62,7 @@ services:
     environment:
       API_UPSTREAM: http://backend:8080
     ports:
-      - "${FRONTEND_PORT:-8070}:8080"
+      - "127.0.0.1:${FRONTEND_PORT:-8070}:8080"
 
   orchestrator-api:
     build:
@@ -80,7 +79,7 @@ services:
       Database__MigrateOnStartup: "true"
       ConnectionStrings__PaymentOrchestrator: Host=postgres;Database=orchestrator;Username=postgres;Password=${POSTGRES_PASSWORD}
     ports:
-      - "${ORCHESTRATOR_API_PORT:-8080}:8080"
+      - "127.0.0.1:${ORCHESTRATOR_API_PORT:-8080}:8080"
 
   orchestrator-panel:
     build:
@@ -93,7 +92,7 @@ services:
       PanelApi__BaseUrl: http://orchestrator-api:8080/
       DataProtection__KeysDirectory: /keys
     ports:
-      - "${ORCHESTRATOR_PANEL_PORT:-8081}:8080"
+      - "127.0.0.1:${ORCHESTRATOR_PANEL_PORT:-8081}:8080"
     volumes:
       - orchestrator-panel-keys:/keys
 
