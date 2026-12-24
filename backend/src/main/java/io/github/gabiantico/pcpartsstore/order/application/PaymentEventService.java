@@ -85,7 +85,12 @@ public class PaymentEventService {
 
     private PaymentEventOutcome apply(Order order, ReceivedPaymentEvent event) {
         var outcome = order.paymentEvent(
-                event.paymentId(), event.status(), event.statusReason(), event.number(), clock.instant());
+                event.paymentId(),
+                event.status(),
+                event.statusReason(),
+                event.refundedAmount(),
+                event.number(),
+                clock.instant());
         // A conflict changed nothing, and is kept only once the orchestrator has said how it ends (askAbout): if it
         // cannot say, the event is delivered again.
         if (outcome != PaymentEventOutcome.CONFLICT) {
@@ -122,7 +127,11 @@ public class PaymentEventService {
         }
         var followed = payments.change(orderId, current -> {
             var follows = current.paymentAnswered(
-                            answered.paymentId(), answered.status(), answered.statusReason(), clock.instant())
+                            answered.paymentId(),
+                            answered.status(),
+                            answered.statusReason(),
+                            answered.refundedAmount(),
+                            clock.instant())
                     // Or the order already is where the payment says.
                     || OrderStatus.forPayment(answered.status())
                             .filter(status -> status == current.status())

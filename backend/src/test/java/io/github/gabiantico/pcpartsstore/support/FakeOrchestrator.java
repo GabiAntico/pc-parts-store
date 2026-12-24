@@ -13,17 +13,19 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * The payment orchestrator's {@code POST /api/v1/payments} over real HTTP, for the tests: it creates a payment per
+ * The payment orchestrator's payments API over real HTTP, for the tests: it creates a payment per
  * idempotency key, with the outcome of its test token, and repeats it for the same key. It can also be down, slow
- * (it creates the payment but answers too late) or answer with any status.
+ * (it does what it was asked but answers too late) or answer with any status.
  */
 public final class FakeOrchestrator implements AutoCloseable {
 
@@ -34,11 +36,13 @@ public final class FakeOrchestrator implements AutoCloseable {
     public static final String WEBHOOK_SECRET = "whsec_AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 
     /** What the store sent. */
-    public record Received(String apiKey, String idempotencyKey, String body) {
+    public record Received(String method, String path, String apiKey, String idempotencyKey, String body) {
         public <T> T json(String path) {
             return JsonPath.read(body, path);
         }
     }
+
+    private static final Pattern OPERATION = Pattern.compile("/api/v1/payments/([^/]+)/(capture|void|refunds)");
 
     private final HttpServer server;
     private final List<Received> received = new CopyOnWriteArrayList<>();
@@ -114,7 +118,8 @@ public final class FakeOrchestrator implements AutoCloseable {
             var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             var headers = exchange.getRequestHeaders();
             var key = headers.getFirst("Idempotency-Key");
-            received.add(new Received(headers.getFirst("X-Api-Key"), key, body));
+            var path = exchange.getRequestURI().getPath();
+            received.add(new Received(exchange.getRequestMethod(), path, headers.getFirst("X-Api-Key"), key, body));
             var status = answerStatus;
             if (status != null) {
                 var code = answerCode;
@@ -132,15 +137,22 @@ public final class FakeOrchestrator implements AutoCloseable {
             }
             if ("GET".equals(exchange.getRequestMethod())) {
                 // GET /api/v1/payments/{id}: the payment as it is now.
-                var id = exchange.getRequestURI().getPath().substring("/api/v1/payments/".length());
-                var found = payments.values().stream()
-                        .filter(each -> each.id.toString().equals(id))
-                        .findFirst();
+                var found = byId(path.substring("/api/v1/payments/".length()));
                 if (found.isEmpty()) {
                     exchange.sendResponseHeaders(404, -1);
                     return;
                 }
                 send(exchange, 200, found.get().json());
+                return;
+            }
+            var operation = OPERATION.matcher(path);
+            if (operation.matches()) {
+                var found = byId(operation.group(1));
+                if (found.isEmpty()) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+                operate(exchange, found.get(), operation.group(2), key, body);
                 return;
             }
             // A repeat of a key answers with the payment as it is now, as the orchestrator does.
@@ -150,9 +162,47 @@ public final class FakeOrchestrator implements AutoCloseable {
         }
     }
 
+    private Optional<Payment> byId(String id) {
+        return payments.values().stream()
+                .filter(each -> each.id.toString().equals(id))
+                .findFirst();
+    }
+
+    /** Captures, voids or refunds, with the orchestrator's rules and error codes. */
+    private void operate(HttpExchange exchange, Payment payment, String operation, String key, String body)
+            throws IOException {
+        String broken = null;
+        synchronized (payment) {
+            switch (operation) {
+                case "capture", "void" -> {
+                    if (payment.status.equals("Authorized")) {
+                        payment.status = operation.equals("capture") ? "Captured" : "Voided";
+                    } else {
+                        broken = "payment.invalid_transition";
+                    }
+                }
+                default -> broken = payment.refund(key, ((Number) JsonPath.read(body, "$.amount")).longValue());
+            }
+        }
+        sleep(delay);
+        if (broken != null) {
+            var status = broken.equals("payment.invalid_transition") ? 409 : 422;
+            send(exchange, status, "{\"status\": %d, \"code\": \"%s\"}".formatted(status, broken));
+        } else if (operation.equals("refunds")) {
+            send(
+                    exchange,
+                    201,
+                    "{\"id\": \"%s\", \"paymentId\": \"%s\", \"paymentStatus\": \"%s\", \"paymentRefundedAmount\": %d}"
+                            .formatted(UUID.randomUUID(), payment.id, payment.status, payment.refunded()));
+        } else {
+            send(exchange, 200, payment.json());
+        }
+    }
+
     private static void send(HttpExchange exchange, int status, String json) throws IOException {
         var bytes = json.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.getResponseHeaders()
+                .set("Content-Type", status < 400 ? "application/json" : "application/problem+json");
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
     }
@@ -165,6 +215,7 @@ public final class FakeOrchestrator implements AutoCloseable {
         public final String currency;
         private volatile String status;
         private volatile String reason;
+        private final Map<String, Long> refunds = new ConcurrentHashMap<>();
 
         public Payment(String reference, long amount, String currency, String status, String reason) {
             this.reference = reference;
@@ -182,12 +233,39 @@ public final class FakeOrchestrator implements AutoCloseable {
             return reason;
         }
 
+        public long refunded() {
+            return refunds.values().stream().mapToLong(Long::longValue).sum();
+        }
+
+        /** The code of the rule it breaks, or null when it is refunded, now or before with the same key. */
+        private String refund(String key, long part) {
+            var before = refunds.get(key);
+            if (before != null) {
+                return before == part ? null : "idempotency.key_reused";
+            }
+            if (!status.equals("Captured") && !status.equals("PartiallyRefunded")) {
+                return "payment.invalid_transition";
+            }
+            if (refunded() + part > amount) {
+                return "payment.refund_exceeds_captured_amount";
+            }
+            refunds.put(key, part);
+            status = refunded() == amount ? "Refunded" : "PartiallyRefunded";
+            return null;
+        }
+
         String json() {
             return """
                     {"id": "%s", "reference": "%s", "amount": %d, "currency": "%s", "status": "%s", "statusReason": %s,
-                     "processor": "alpha", "attempts": [], "refunds": []}
+                     "refundedAmount": %d, "processor": "alpha", "attempts": [], "refunds": []}
                     """.formatted(
-                            id, reference, amount, currency, status, reason == null ? "null" : "\"" + reason + "\"");
+                            id,
+                            reference,
+                            amount,
+                            currency,
+                            status,
+                            reason == null ? "null" : "\"" + reason + "\"",
+                            refunded());
         }
     }
 
@@ -234,7 +312,7 @@ public final class FakeOrchestrator implements AutoCloseable {
         var eventId = UUID.randomUUID();
         var type = "payment." + status.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
         var body = """
-                {"id":"%s","type":"%s","number":%d,"occurredAt":"%s","data":{"paymentId":"%s","reference":"%s","status":"%s","amount":%d,"currency":"%s","refundedAmount":0,"statusReason":%s,"processor":"alpha"}}""".formatted(
+                {"id":"%s","type":"%s","number":%d,"occurredAt":"%s","data":{"paymentId":"%s","reference":"%s","status":"%s","amount":%d,"currency":"%s","refundedAmount":%d,"statusReason":%s,"processor":"alpha"}}""".formatted(
                         eventId,
                         type,
                         number,
@@ -244,6 +322,7 @@ public final class FakeOrchestrator implements AutoCloseable {
                         status,
                         payment.amount,
                         payment.currency,
+                        payment.refunded(),
                         reason == null ? "null" : "\"" + reason + "\"");
         return Delivery.signed(eventId.toString(), signedAt.getEpochSecond(), body, WEBHOOK_SECRET);
     }

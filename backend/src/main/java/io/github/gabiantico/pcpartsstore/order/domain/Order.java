@@ -26,6 +26,7 @@ public final class Order {
     private UUID paymentId;
     private PaymentStatus paymentStatus;
     private String paymentStatusReason;
+    private long refundedAmount;
     private int paymentEventNumber;
     private Instant updatedAt;
 
@@ -78,6 +79,7 @@ public final class Order {
             UUID paymentId,
             PaymentStatus paymentStatus,
             String paymentStatusReason,
+            long refundedAmount,
             int paymentEventNumber,
             Instant updatedAt) {
         var order = new Order(id, number, customer, shippingAddress, lines, paymentMethodToken, createdAt);
@@ -85,6 +87,7 @@ public final class Order {
         order.paymentId = paymentId;
         order.paymentStatus = paymentStatus;
         order.paymentStatusReason = paymentStatusReason;
+        order.refundedAmount = refundedAmount;
         order.paymentEventNumber = paymentEventNumber;
         order.updatedAt = Objects.requireNonNull(updatedAt);
         return order;
@@ -94,14 +97,23 @@ public final class Order {
      * Applies what the orchestrator says about the order's payment, moving the order forward to it, even past steps
      * whose news has not arrived. A status behind the order, such as an older one arriving late, changes nothing.
      *
+     * @param refundedAmount everything refunded from the payment so far, in minor units: more of it changes an order
+     *     that was already partially refunded too
      * @return whether the order changed
      * @throws IllegalStateException for another payment than the order's: an order has one payment
      */
-    public boolean paymentAnswered(UUID paymentId, PaymentStatus status, String reason, Instant now) {
+    public boolean paymentAnswered(
+            UUID paymentId, PaymentStatus status, String reason, long refundedAmount, Instant now) {
         if (this.paymentId != null && !this.paymentId.equals(paymentId)) {
             throw new IllegalStateException("Order " + id + " is paid by " + this.paymentId + ", not " + paymentId);
         }
         var next = OrderStatus.forPayment(status);
+        if (next.isPresent() && next.get() == this.status && refundedAmount > this.refundedAmount) {
+            // Another partial refund: the same status, with more given back.
+            this.refundedAmount = refundedAmount;
+            this.updatedAt = now;
+            return true;
+        }
         // Forward only, but as far as the payment went: news of a step in between may be late, or never come.
         if (next.isEmpty() || !this.status.canReach(next.get())) {
             return false;
@@ -110,6 +122,7 @@ public final class Order {
         this.paymentId = paymentId;
         this.paymentStatus = status;
         this.paymentStatusReason = reason;
+        this.refundedAmount = Math.max(this.refundedAmount, refundedAmount);
         this.updatedAt = now;
         return true;
     }
@@ -121,11 +134,11 @@ public final class Order {
      * @throws IllegalStateException for another payment than the order's
      */
     public PaymentEventOutcome paymentEvent(
-            UUID paymentId, PaymentStatus status, String reason, int number, Instant now) {
+            UUID paymentId, PaymentStatus status, String reason, long refundedAmount, int number, Instant now) {
         if (number <= paymentEventNumber) {
             return PaymentEventOutcome.ALREADY_KNOWN;
         }
-        if (paymentAnswered(paymentId, status, reason, now)) {
+        if (paymentAnswered(paymentId, status, reason, refundedAmount, now)) {
             paymentEventNumber = number;
             return PaymentEventOutcome.APPLIED;
         }
@@ -222,6 +235,20 @@ public final class Order {
 
     public Optional<PaymentStatus> paymentStatus() {
         return Optional.ofNullable(paymentStatus);
+    }
+
+    /** Everything given back of the order's money so far. */
+    public Money refunded() {
+        return new Money(refundedAmount, total.currency());
+    }
+
+    /** What is left to give back: nothing until the money is taken, when the order ships. */
+    public Money refundable() {
+        return switch (status) {
+            case SHIPPED, PARTIALLY_REFUNDED ->
+                new Money(Math.max(0, total.amount() - refundedAmount), total.currency());
+            default -> Money.zero(total.currency());
+        };
     }
 
     /** The number of the last event about the payment that the order applied; 0 before any. */

@@ -10,8 +10,10 @@ public sealed interface AuthorizationResult {
      * The orchestrator created the payment, or returned the one it already had for the key.
      *
      * @param statusReason why it is declined, failed or unknown, such as {@code insufficient_funds}; else null
+     * @param refundedAmount everything refunded from it so far, in minor units
      */
-    record Answered(UUID paymentId, PaymentStatus status, String statusReason) implements AuthorizationResult {}
+    record Answered(UUID paymentId, PaymentStatus status, String statusReason, long refundedAmount)
+            implements AuthorizationResult {}
 
     /**
      * No answer to rely on: the orchestrator was down, slow, or still busy with the same key. The payment may or

@@ -199,7 +199,11 @@ public class CheckoutService {
                     return order;
                 }
                 apply = current -> current.paymentAnswered(
-                        answered.paymentId(), answered.status(), answered.statusReason(), clock.instant());
+                        answered.paymentId(),
+                        answered.status(),
+                        answered.statusReason(),
+                        answered.refundedAmount(),
+                        clock.instant());
             }
             // No payment was created, so failing the order and returning its stock is safe.
             case Refused refused -> apply = current -> current.paymentRefused(refused.reason(), clock.instant());

@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param number the order's number for people, such as PCPS-001001: the payment's reference in the orchestrator
  * @param status awaiting_payment, payment_pending, paid, payment_failed, shipped, cancelled, partially_refunded
  *     or refunded
+ * @param refunded everything given back so far
  * @param payment null until the orchestrator answers; its status is {@code refused} when it created no payment
  */
 record OrderResponse(
@@ -25,6 +26,7 @@ record OrderResponse(
         AddressResponse shippingAddress,
         List<LineResponse> lines,
         MoneyResponse total,
+        MoneyResponse refunded,
         TestCardResponse testCard,
         PaymentResponse payment,
         Instant createdAt) {
@@ -50,6 +52,7 @@ record OrderResponse(
                         order.shippingAddress().postalCode()),
                 order.lines().stream().map(LineResponse::from).toList(),
                 MoneyResponse.from(order.total()),
+                MoneyResponse.from(order.refunded()),
                 TestCard.byToken(order.paymentMethodToken())
                         .map(card -> new TestCardResponse(card.id(), card.label()))
                         .orElse(null),
