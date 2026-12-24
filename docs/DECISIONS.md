@@ -109,3 +109,29 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **No card data, ever.** Checkout offers the orchestrator's test cards (the `tok_*` tokens) by name, and says so.
   - **Each order is sent as the payment's `reference`**, so a person can find "order 1234" in the orchestrator's panel. The orchestrator adds that field first, in its own repository.
 - **Reason:** these are the rules a payments company asks its merchants to follow, and the ones that go wrong in real integrations.
+
+## D-012 — The checks run in containers where the host cannot run them
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:** `scripts/check-in-docker.sh` runs the same checks as CI inside the official images (`eclipse-temurin` for the backend), on a copy of the working tree. It gets the host's Docker socket, so Testcontainers can start PostgreSQL, and keeps the Maven repository in a volume between runs.
+- **Reason:** the owner's Windows machine enforces Smart App Control, which can block tools and binaries that are not signed. The same happened in the payment orchestrator. Containers also reproduce CI exactly.
+
+## D-013 — Backend conventions
+
+- **Status:** Accepted · 2026-12-24
+- **Decision:**
+  - **Feature packages with layers inside:** `io.github.gabiantico.pcpartsstore.<feature>.{domain, application, infrastructure, web}`, plus `shared` for what every feature uses. ArchUnit tests enforce the boundaries:
+    - `domain` depends only on Java and itself;
+    - `application` never depends on `infrastructure` or `web`;
+    - controllers live in `web`;
+    - features never depend on each other in a cycle.
+  - **Errors are RFC 9457 problem details** (`application/problem+json`), Spring's own (`spring.mvc.problemdetails.enabled`), so every error has the same shape. Business errors add a stable `code`, as in the orchestrator.
+  - **No open session in view:** each use case loads what it needs inside its transaction, so no query runs while the response is written.
+  - **Flyway owns the schema;** Hibernate only validates it (`ddl-auto: validate`).
+  - **Health:** `/actuator/health/liveness` and `/actuator/health/readiness`, which includes the database. Only `health` and `info` are exposed.
+  - **The API describes itself** at `/v3/api-docs` and `/swagger-ui.html` (springdoc).
+  - **Virtual threads** serve the requests: the store waits mostly on the database and the orchestrator.
+  - **Settings with secrets or connection details come from the environment** (`SPRING_DATASOURCE_URL`…), never from `application.yml` (D-009).
+- **Rejected alternatives:**
+  - **Package by layer** (`controllers`, `services`, `repositories` at the top): a change to one feature touches every package, and nothing keeps features apart.
+  - **Spring Modulith:** it does the same job as the ArchUnit rules, but adds a framework to learn before the first feature exists.
