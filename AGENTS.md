@@ -19,7 +19,8 @@ A small **online store of computer components** that takes its payments through 
 8. **Every schema change ships with a Flyway migration**. Never edit an applied migration; add a new one.
 9. **Never bump versions, edit `CHANGELOG.md` or create tags by hand**: release-please owns them (D-006).
 10. **Use the owner's personal GitHub identity** (`GabiAntico`, noreply email). Check `git config user.email` and `gh auth status` before committing or using `gh`.
-11. **Record new architecture or technology decisions** in `docs/DECISIONS.md`, and product rule changes in `docs/PRODUCT.md`, in the same PR.
+11. **No AI attribution**: commits, PRs, issues, comments and docs never carry a `Co-Authored-By` trailer for an AI tool or a line such as "Generated with" an AI tool. The owner is the only author. The AI review posts as the owner's own GitHub App, by design (D-007, D-014).
+12. **Record new architecture or technology decisions** in `docs/DECISIONS.md`, and product rule changes in `docs/PRODUCT.md`, in the same PR.
 
 ## Repository layout
 
