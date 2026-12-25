@@ -3,6 +3,8 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
+  DestroyRef,
   DOCUMENT,
   ElementRef,
   inject,
@@ -11,25 +13,25 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {
-  AbstractControl,
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  ValidationErrors,
-  Validators,
-} from '@angular/forms';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { from } from 'rxjs';
 import { injectTexts, Language } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { Cart } from '../cart/cart';
 import { CartQuote, QUOTE_URL, QuoteRequest } from '../cart/cart-api';
+import { FIELD, notBlank } from './checkout-field';
 import { CHECKOUT_TEXTS } from './checkout-texts';
+import { MercadoPagoForm } from './mercado-pago-form';
 import {
   CART_NOT_READY,
+  ChosenCard,
   Order,
   ORDER_EXISTS,
   ORDERS_URL,
+  PAYMENT_OPTIONS_URL,
+  PaymentOptions,
   PAYMENTS_UNAVAILABLE,
   PlaceOrderRequest,
   POSTAL_CODE,
@@ -42,13 +44,16 @@ import {
 type Failure =
   'cart_changed' | 'already_placed' | 'payments_unavailable' | 'rejected' | 'unreachable';
 
-const field =
-  'mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900 aria-invalid:border-red-600 dark:aria-invalid:border-red-500';
+/** The choice that is not one of the test cards. */
+const MERCADO_PAGO = 'mercado-pago';
+
+const option =
+  'flex cursor-pointer gap-3 rounded-lg border border-zinc-200 bg-white p-3 has-checked:border-brand-600 has-checked:ring-1 has-checked:ring-brand-600 dark:border-zinc-800 dark:bg-zinc-900';
 
 @Component({
   selector: 'app-checkout-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, MoneyPipe],
+  imports: [ReactiveFormsModule, RouterLink, MoneyPipe, MercadoPagoForm],
   template: `
     @let text = texts();
     <h1 class="text-3xl font-bold tracking-tight">{{ text.title }}</h1>
@@ -232,12 +237,10 @@ const field =
               @if (cards.hasValue()) {
                 <div class="mt-4 space-y-2">
                   @for (card of cards.value(); track card.id) {
-                    <label
-                      class="flex cursor-pointer gap-3 rounded-lg border border-zinc-200 bg-white p-3 has-checked:border-brand-600 has-checked:ring-1 has-checked:ring-brand-600 dark:border-zinc-800 dark:bg-zinc-900"
-                    >
+                    <label [class]="option">
                       <input
                         type="radio"
-                        formControlName="testCard"
+                        formControlName="card"
                         [value]="card.id"
                         [attr.value]="card.id"
                         class="mt-1 accent-brand-600"
@@ -249,6 +252,29 @@ const field =
                         }}</span>
                       </span>
                     </label>
+                  }
+                  @if (mercadoPagoKey(); as publicKey) {
+                    <label [class]="option">
+                      <input
+                        type="radio"
+                        formControlName="card"
+                        [value]="mercadoPago"
+                        [attr.value]="mercadoPago"
+                        class="mt-1 accent-brand-600"
+                      />
+                      <span>
+                        <span class="block font-medium">{{ text.mercadoPago }}</span>
+                        <span class="block text-sm text-zinc-600 dark:text-zinc-400">{{
+                          text.mercadoPagoNote
+                        }}</span>
+                      </span>
+                    </label>
+                    @if (chosen() === mercadoPago) {
+                      <app-mercado-pago-form
+                        class="block rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+                        [publicKey]="publicKey"
+                      />
+                    }
                   }
                 </div>
               } @else if (cards.error()) {
@@ -370,7 +396,9 @@ export class CheckoutPage {
    */
   protected readonly orderId = crypto.randomUUID();
 
-  protected readonly field = field;
+  protected readonly field = FIELD;
+  protected readonly option = option;
+  protected readonly mercadoPago = MERCADO_PAGO;
   protected readonly provinces = PROVINCES;
 
   /** Priced by the backend, as on the cart page: the browser never decides a price (D-018). */
@@ -392,6 +420,15 @@ export class CheckoutPage {
     this.cart.lines().length > 0
       ? { url: TEST_CARDS_URL, headers: this.language.headers() }
       : undefined,
+  );
+
+  private readonly options = httpResource<PaymentOptions>(() =>
+    this.cart.lines().length > 0 ? PAYMENT_OPTIONS_URL : undefined,
+  );
+
+  /** Undefined when the store does not take Mercado Pago's cards, or could not say so: the test cards are there. */
+  protected readonly mercadoPagoKey = computed(() =>
+    this.options.hasValue() ? this.options.value().mercadoPago?.publicKey : undefined,
   );
 
   protected readonly form = new FormGroup({
@@ -417,8 +454,14 @@ export class CheckoutPage {
       nonNullable: true,
       validators: [Validators.required, Validators.pattern(POSTAL_CODE)],
     }),
-    testCard: new FormControl('approved', { nonNullable: true, validators: [Validators.required] }),
+    card: new FormControl('approved', { nonNullable: true, validators: [Validators.required] }),
   });
+
+  protected readonly chosen = toSignal(this.form.controls.card.valueChanges, {
+    initialValue: this.form.controls.card.value,
+  });
+  private readonly mercadoPagoForm = viewChild(MercadoPagoForm);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly placing = signal(false);
   protected readonly failure = signal<Failure | undefined>(undefined);
@@ -446,6 +489,7 @@ export class CheckoutPage {
     this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.mercadoPagoForm()?.showErrors();
       // The first field to fix, once the page shows what is wrong with it.
       afterNextRender(
         () => this.document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
@@ -458,6 +502,24 @@ export class CheckoutPage {
     }
     this.placing.set(true);
     this.failure.set(undefined);
+    const { card } = this.form.getRawValue();
+    if (card !== MERCADO_PAGO) {
+      this.send({ testCard: card });
+      return;
+    }
+    // Leaving the page while Mercado Pago answers places nothing.
+    from(this.mercadoPagoForm()?.card() ?? Promise.resolve(undefined))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((mercadoPago) => {
+        if (mercadoPago) {
+          this.send({ mercadoPago });
+        } else {
+          this.placing.set(false); // Its form says what to fix.
+        }
+      });
+  }
+
+  private send(card: ChosenCard): void {
     const value = this.form.getRawValue();
     const body: PlaceOrderRequest = {
       customer: { name: value.name.trim(), email: value.email.trim() },
@@ -469,7 +531,7 @@ export class CheckoutPage {
         postalCode: value.postalCode.trim(),
       },
       lines: this.cart.lines(),
-      testCard: value.testCard,
+      ...card,
     };
     this.http.put<Order>(`${ORDERS_URL}/${this.orderId}`, body).subscribe({
       next: (order) => {
@@ -507,9 +569,4 @@ function failureOf(error: HttpErrorResponse): Failure {
     return 'payments_unavailable';
   }
   return error.status >= 400 && error.status < 500 ? 'rejected' : 'unreachable';
-}
-
-/** Spaces alone are no name. */
-function notBlank(control: AbstractControl<string>): ValidationErrors | null {
-  return control.value.trim() === '' && control.value !== '' ? { blank: true } : null;
 }

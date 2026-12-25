@@ -55,6 +55,30 @@ describe('Theme', () => {
     expect(root.classList.contains('dark')).toBe(true);
   });
 
+  it('knows whether the page is dark, following the system until a theme is chosen', () => {
+    let change!: (event: { matches: boolean }) => void;
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: (_: string, listener: typeof change) => (change = listener),
+    }));
+    try {
+      const theme = create();
+      expect(theme.dark()).toBe(true);
+
+      change({ matches: false });
+      expect(theme.dark()).toBe(false);
+
+      theme.choice.set('dark');
+      expect(theme.dark()).toBe(true);
+
+      change({ matches: true });
+      theme.choice.set('light');
+      expect(theme.dark()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('ignores a stored value that is not a theme', () => {
     localStorage.setItem('theme', 'purple');
 

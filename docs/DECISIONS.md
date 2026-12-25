@@ -438,6 +438,16 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **The order keeps the token,** because every try of its payment must send the same card (D-019). It works once, only with the store's own credentials, and is no card data. It is never given back or logged: an order shows only the brand.
   - **`GET /api/v1/payment-options` says whether the store offers it,** with the public key the form needs. So it is turned on by the backend's environment alone, and the frontend stays one build for every environment.
   - **The access token is only the orchestrator's.** Compose passes it there, and the backend never sees it.
+- **Decision (the form):**
+  - **Mercado Pago's "secure fields":** the number, the date and the code are three frames of its site, and its script changes them for the token. The store keeps its own layout, texts, languages and button. The holder's name and DNI are the store's fields, sent only to Mercado Pago.
+  - **Its script is loaded only when a customer chooses to pay with it.** Nobody else's browser contacts Mercado Pago. Its fraud prevention, which profiles the browser, and its metrics are off: test cards need neither.
+  - **The content security policy allows three addresses** and nothing else: `sdk.mercadopago.com` for the script, `secure-fields.mercadopago.com` for the frames, and `api.mercadopago.com` for its answers. The script runs in the store's page, so it could read what that page shows, as on every site that uses it.
+  - **The brand comes from the number's first digits.** Only a credit card is taken, because that is what the orchestrator sends.
+  - **The token is asked for when the order is placed, and kept while nothing changes.** Sending the order again after a lost answer sends the same card, so it is the same order (D-019).
+  - **The frames are made again when the language or the theme changes:** their texts and colors are fixed when they are made. What was typed in them is lost, and only that.
 - **Rejected alternatives:**
   - **The public key in the frontend's build or in nginx's environment:** a build per environment, or a second place that must agree with the backend.
+  - **Mercado Pago's ready-made form (Card Payment Brick):** it has its own button, which would sit next to the store's, asks for the email again, and needs more addresses in the policy.
+  - **Its `@mercadopago/sdk-js` package:** it only adds the same script to the page, always from Mercado Pago's site.
   - **Paying Mercado Pago from the store:** the orchestrator exists so that a merchant does not integrate each processor.
+- **Not confirmed yet:** the form was checked in a browser against Mercado Pago's own frames, with its API's answers imitated. The last step of item 10d checks it with the owner's test credentials.

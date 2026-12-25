@@ -210,11 +210,15 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
               {{ current.customer.email }}
             </p>
           </div>
-          @if (current.testCard; as card) {
+          @if (current.testCard || current.mercadoPago) {
             <div>
               <h2 class="font-semibold">{{ text.testCard }}</h2>
               <p class="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
-                {{ card.label }}
+                @if (current.mercadoPago; as card) {
+                  Mercado Pago · <span class="capitalize">{{ card.brand }}</span>
+                } @else {
+                  {{ current.testCard?.label }}
+                }
               </p>
             </div>
           }

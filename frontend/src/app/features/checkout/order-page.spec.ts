@@ -62,6 +62,14 @@ describe('OrderPage', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('Order PCPS-001042 · PC Parts Store');
   });
 
+  it('names the brand of a card from Mercado Pago’s form', async () => {
+    const harness = await open(order({ testCard: null, mercadoPago: { brand: 'visa' } }));
+
+    expect(text(harness.routeNativeElement!.querySelector('aside'))).toContain(
+      'Test card Mercado Pago · visa',
+    );
+  });
+
   it('says why a payment was declined and offers another card, with the order’s details', async () => {
     const failed = order({
       status: 'payment_failed',

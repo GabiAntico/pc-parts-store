@@ -1,16 +1,28 @@
 import { Money } from '../../shared/money';
 import { CartLine } from '../cart/cart';
 
-/** The orders API's bodies (backend: order/web/OrderController, payment/web/TestCardController). */
+/** The orders API's bodies (backend: order/web/OrderController and payment/web). */
 
 export const ORDERS_URL = '/api/v1/orders';
 export const TEST_CARDS_URL = '/api/v1/test-cards';
+export const PAYMENT_OPTIONS_URL = '/api/v1/payment-options';
 
-/** A card of the orchestrator's test processors: there are no real cards in this store (D-011). */
+/** A card of the orchestrator's test processors (D-011). */
 export interface TestCard {
   readonly id: string;
   readonly label: string;
   readonly description: string;
+}
+
+/** What else the store takes: Mercado Pago's cards, when it has a public key for its form (D-031). */
+export interface PaymentOptions {
+  readonly mercadoPago: { readonly publicKey: string } | null;
+}
+
+/** A card entered in Mercado Pago's form: its brand, such as visa, and the one-use token that stands for it. */
+export interface MercadoPagoCard {
+  readonly brand: string;
+  readonly token: string;
 }
 
 export interface Customer {
@@ -26,12 +38,14 @@ export interface ShippingAddress {
   readonly postalCode: string;
 }
 
-export interface PlaceOrderRequest {
+/** One card, of either kind. */
+export type ChosenCard = { readonly testCard: string } | { readonly mercadoPago: MercadoPagoCard };
+
+export type PlaceOrderRequest = ChosenCard & {
   readonly customer: Customer;
   readonly shippingAddress: ShippingAddress;
   readonly lines: readonly CartLine[];
-  readonly testCard: string;
-}
+};
 
 export const ORDER_STATUSES = [
   'awaiting_payment',
@@ -67,6 +81,8 @@ export interface Order {
   /** Everything given back so far. */
   readonly refunded: Money;
   readonly testCard: { readonly id: string; readonly label: string } | null;
+  /** The card from Mercado Pago's form, by its brand; null when it is a test card. */
+  readonly mercadoPago: { readonly brand: string } | null;
   /**
    * Null until the orchestrator answers. Its status is the payment's (authorized, declined, failed, unknown…),
    * or refused when the orchestrator created none.
