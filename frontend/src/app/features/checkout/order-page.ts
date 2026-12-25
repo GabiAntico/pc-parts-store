@@ -316,6 +316,8 @@ export class OrderPage {
         this.title.setTitle(pageTitle(`Order ${this.order.value().number}`));
       } else if (this.notFound()) {
         this.title.setTitle(pageTitle('Order not found'));
+      } else {
+        this.title.setTitle(pageTitle('Your order'));
       }
     });
   }

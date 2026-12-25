@@ -3,9 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input } f
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { MoneyPipe } from '../../shared/money';
+import { injectTexts, Language } from '../../shared/language/language';
 import { Cart, MAX_QUANTITY } from '../cart/cart';
 import { pageTitle } from '../../shared/store-title-strategy';
 import { Product } from './catalog-api';
+import { CATALOG_TEXTS } from './catalog-texts';
 import { StockBadge } from './stock-badge';
 
 @Component({
@@ -13,11 +15,14 @@ import { StockBadge } from './stock-badge';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, MoneyPipe, StockBadge],
   template: `
+    @let text = texts();
     @if (product.hasValue()) {
       @let item = product.value();
-      <nav aria-label="Breadcrumb" class="text-sm text-zinc-600 dark:text-zinc-400">
+      <nav [attr.aria-label]="text.breadcrumb" class="text-sm text-zinc-600 dark:text-zinc-400">
         <ol class="flex flex-wrap gap-1">
-          <li><a routerLink="/" class="hover:underline">Catalog</a> /</li>
+          <li>
+            <a routerLink="/" class="hover:underline">{{ text.catalog }}</a> /
+          </li>
           <li>
             <a
               routerLink="/"
@@ -39,7 +44,7 @@ import { StockBadge } from './stock-badge';
           <h1 class="mt-1 text-3xl font-bold tracking-tight text-balance">{{ item.name }}</h1>
           <p class="mt-4 text-lg text-zinc-700 dark:text-zinc-300">{{ item.description }}</p>
 
-          <h2 class="mt-10 text-xl font-semibold">Specifications</h2>
+          <h2 class="mt-10 text-xl font-semibold">{{ text.specifications }}</h2>
           <dl
             class="mt-4 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900"
           >
@@ -57,7 +62,7 @@ import { StockBadge } from './stock-badge';
         >
           <p class="text-3xl font-bold">{{ item.price | money }}</p>
           <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Argentine pesos, taxes included
+            {{ text.priceNote }}
           </p>
           <div class="mt-4"><app-stock-badge [stock]="item.stock" /></div>
           @if (item.stock > 0) {
@@ -68,7 +73,7 @@ import { StockBadge } from './stock-badge';
               [disabled]="!canAdd"
               (click)="addToCart()"
             >
-              Add to cart
+              {{ text.addToCart }}
             </button>
             <p role="status" class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
               @if (inCart() > 0) {
@@ -76,7 +81,7 @@ import { StockBadge } from './stock-badge';
                 <a
                   routerLink="/cart"
                   class="font-medium text-brand-700 hover:underline dark:text-brand-400"
-                  >View cart</a
+                  >{{ text.viewCart }}</a
                 >
               }
             </p>
@@ -85,14 +90,14 @@ import { StockBadge } from './stock-badge';
       </article>
     } @else if (notFound()) {
       <section class="max-w-xl">
-        <h1 class="text-3xl font-bold tracking-tight">Product not found</h1>
+        <h1 class="text-3xl font-bold tracking-tight">{{ text.notFound }}</h1>
         <p class="mt-4 text-zinc-600 dark:text-zinc-400">
-          This product is not in the catalog, or its address changed.
+          {{ text.notFoundWhy }}
         </p>
         <a
           routerLink="/"
           class="mt-6 inline-block rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
-          >Back to the catalog</a
+          >{{ text.backToCatalog }}</a
         >
       </section>
     } @else if (product.error()) {
@@ -100,13 +105,13 @@ import { StockBadge } from './stock-badge';
         role="alert"
         class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>The product could not be loaded.</p>
+        <p>{{ text.productFailed }}</p>
         <button type="button" class="mt-2 font-medium underline" (click)="product.reload()">
-          Try again
+          {{ text.tryAgain }}
         </button>
       </div>
     } @else {
-      <div aria-label="Loading the product" class="space-y-4">
+      <div [attr.aria-label]="text.loadingProduct" class="space-y-4">
         <div class="h-8 w-2/3 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
       </div>
@@ -119,13 +124,17 @@ export class ProductPage {
 
   private readonly title = inject(Title);
   private readonly cart = inject(Cart);
+  private readonly language = inject(Language);
+
+  protected readonly texts = injectTexts(CATALOG_TEXTS);
 
   /** How many units of this product the cart holds. */
   protected readonly inCart = computed(() => this.cart.quantity(this.slug()));
 
-  protected readonly product = httpResource<Product>(
-    () => `/api/v1/products/${encodeURIComponent(this.slug())}`,
-  );
+  protected readonly product = httpResource<Product>(() => ({
+    url: `/api/v1/products/${encodeURIComponent(this.slug())}`,
+    headers: this.language.headers(),
+  }));
 
   protected readonly notFound = computed(
     () => (this.product.error() as { status?: number } | undefined)?.status === 404,
@@ -138,10 +147,11 @@ export class ProductPage {
 
   protected inCartMessage(product: Product): string {
     const units = this.inCart();
+    const text = this.texts();
     if (units > product.stock) {
-      return `${units} in your cart, more than the ${product.stock} left.`;
+      return text.inCartTooMany(units, product.stock);
     }
-    return `${units} in your cart${units === this.limit(product) ? ', the most you can buy' : ''}.`;
+    return units === this.limit(product) ? text.inCartTheMost(units) : text.inCart(units);
   }
 
   protected addToCart(): void {
@@ -152,8 +162,8 @@ export class ProductPage {
     effect(() => {
       if (this.product.hasValue()) {
         this.title.setTitle(pageTitle(this.product.value().name));
-      } else if (this.notFound()) {
-        this.title.setTitle(pageTitle('Product not found'));
+      } else {
+        this.title.setTitle(pageTitle(this.notFound() ? this.texts().notFound : ''));
       }
     });
   }

@@ -15,8 +15,10 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink, Scroll } from '@angular/router';
 import { filter } from 'rxjs';
+import { injectTexts, Language } from '../../shared/language/language';
 import { pageTitle } from '../../shared/store-title-strategy';
 import { Category, isSort, PAGE_SIZE, ProductPage, Sort, SORTS } from './catalog-api';
+import { CATALOG_TEXTS } from './catalog-texts';
 import { ProductCard } from './product-card';
 
 /**
@@ -28,9 +30,10 @@ import { ProductCard } from './product-card';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, ProductCard],
   template: `
+    @let text = texts();
     <div class="flex flex-col gap-8 md:flex-row">
-      <nav aria-label="Categories" class="md:w-52 md:shrink-0">
-        <h2 class="sr-only">Categories</h2>
+      <nav [attr.aria-label]="text.categories" class="md:w-52 md:shrink-0">
+        <h2 class="sr-only">{{ text.categories }}</h2>
         <ul
           class="flex gap-2 overflow-x-auto pb-2 md:flex-col md:gap-1 md:overflow-visible md:pb-0"
         >
@@ -39,7 +42,7 @@ import { ProductCard } from './product-card';
               routerLink="/"
               [attr.aria-current]="category() ? null : 'page'"
               [class]="linkClass(!category())"
-              >All components</a
+              >{{ text.all }}</a
             >
           </li>
           @for (item of categories.value() ?? []; track item.slug) {
@@ -62,20 +65,19 @@ import { ProductCard } from './product-card';
             <h1 id="catalog-heading" class="text-3xl font-bold tracking-tight">{{ heading() }}</h1>
             @if (products.hasValue()) {
               <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                {{ products.value().totalItems }}
-                {{ products.value().totalItems === 1 ? 'product' : 'products' }}
+                {{ text.products(products.value().totalItems) }}
               </p>
             }
           </div>
           <label class="flex items-center gap-2 text-sm">
-            <span class="text-zinc-600 dark:text-zinc-400">Sort by</span>
+            <span class="text-zinc-600 dark:text-zinc-400">{{ text.sortBy }}</span>
             <select
               class="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
               (change)="sortBy($any($event.target).value)"
             >
-              @for (option of sorts; track option.value) {
-                <option [value]="option.value" [selected]="option.value === activeSort()">
-                  {{ option.label }}
+              @for (option of sorts; track option) {
+                <option [value]="option" [selected]="option === activeSort()">
+                  {{ text.sorts[option] }}
                 </option>
               }
             </select>
@@ -88,21 +90,21 @@ import { ProductCard } from './product-card';
             class="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
           >
             @if (categoryNotFound()) {
-              <p>There is no such category.</p>
-              <a routerLink="/" class="mt-2 inline-block font-medium underline"
-                >See every product</a
-              >
+              <p>{{ text.noCategory }}</p>
+              <a routerLink="/" class="mt-2 inline-block font-medium underline">{{
+                text.seeAll
+              }}</a>
             } @else {
-              <p>The catalog could not be loaded.</p>
+              <p>{{ text.listFailed }}</p>
               <button type="button" class="mt-2 font-medium underline" (click)="products.reload()">
-                Try again
+                {{ text.tryAgain }}
               </button>
             }
           </div>
         } @else if (products.hasValue()) {
           @let result = products.value();
           @if (result.items.length === 0) {
-            <p class="mt-8 text-zinc-600 dark:text-zinc-400">There are no products on this page.</p>
+            <p class="mt-8 text-zinc-600 dark:text-zinc-400">{{ text.noProducts }}</p>
           } @else {
             <ul class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               @for (product of result.items; track product.slug) {
@@ -111,7 +113,10 @@ import { ProductCard } from './product-card';
             </ul>
           }
           @if (result.totalPages > 1) {
-            <nav aria-label="Pages" class="mt-8 flex items-center justify-between gap-4 text-sm">
+            <nav
+              [attr.aria-label]="text.pages"
+              class="mt-8 flex items-center justify-between gap-4 text-sm"
+            >
               @if (pageNumber() > 1) {
                 <a
                   routerLink="/"
@@ -119,14 +124,14 @@ import { ProductCard } from './product-card';
                   queryParamsHandling="merge"
                   rel="prev"
                   class="rounded-md border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                  >Previous</a
+                  >{{ text.previous }}</a
                 >
               } @else {
                 <span></span>
               }
-              <span class="text-zinc-600 dark:text-zinc-400"
-                >Page {{ pageNumber() }} of {{ result.totalPages }}</span
-              >
+              <span class="text-zinc-600 dark:text-zinc-400">{{
+                text.pageOf(pageNumber(), result.totalPages)
+              }}</span>
               @if (pageNumber() < result.totalPages) {
                 <a
                   routerLink="/"
@@ -134,7 +139,7 @@ import { ProductCard } from './product-card';
                   queryParamsHandling="merge"
                   rel="next"
                   class="rounded-md border border-zinc-300 px-3 py-1.5 font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                  >Next</a
+                  >{{ text.next }}</a
                 >
               } @else {
                 <span></span>
@@ -142,7 +147,10 @@ import { ProductCard } from './product-card';
             </nav>
           }
         } @else {
-          <ul class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Loading products">
+          <ul
+            class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+            [attr.aria-label]="text.loadingList"
+          >
             @for (placeholder of placeholders; track placeholder) {
               <li class="h-48 animate-pulse rounded-lg bg-zinc-200 dark:bg-zinc-800"></li>
             }
@@ -160,6 +168,9 @@ export class CatalogPage {
 
   private readonly router = inject(Router);
   private readonly title = inject(Title);
+  private readonly language = inject(Language);
+
+  protected readonly texts = injectTexts(CATALOG_TEXTS);
 
   protected readonly sorts = SORTS;
   /** As many as a page has, so the browser's back button finds the list as tall as it was. */
@@ -176,7 +187,10 @@ export class CatalogPage {
     return Number.isInteger(value) && value >= 1 ? value : 1;
   });
 
-  protected readonly categories = httpResource<Category[]>(() => '/api/v1/categories');
+  protected readonly categories = httpResource<Category[]>(() => ({
+    url: '/api/v1/categories',
+    headers: this.language.headers(),
+  }));
 
   protected readonly products = httpResource<ProductPage>(() => {
     const category = this.category();
@@ -188,15 +202,18 @@ export class CatalogPage {
         page: this.pageNumber() - 1,
         size: PAGE_SIZE,
       },
+      headers: this.language.headers(),
     };
   });
 
   protected readonly heading = computed(() => {
     const slug = this.category();
     if (!slug) {
-      return 'All components';
+      return this.texts().all;
     }
-    return this.categories.value()?.find((item) => item.slug === slug)?.name ?? 'Catalog';
+    return (
+      this.categories.value()?.find((item) => item.slug === slug)?.name ?? this.texts().catalog
+    );
   });
 
   protected readonly categoryNotFound = computed(() => {

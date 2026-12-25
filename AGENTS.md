@@ -38,7 +38,7 @@ A small **online store of computer components** that takes its payments through 
 │   ├── src/app/
 │   │   ├── features/<feature>/  # one folder per page or flow: home, catalog, cart… (D-015)
 │   │   ├── layout/           # the header and the footer
-│   │   └── shared/           # what every feature uses (theme, page titles)
+│   │   └── shared/           # what every feature uses (language, theme, page titles, money)
 │   ├── src/styles.css        # Tailwind, the brand colors and the dark variant
 │   ├── nginx/                # the container's web server: /api forwarded to the backend, security headers
 │   ├── .nvmrc                # the Node version CI uses

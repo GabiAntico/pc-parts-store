@@ -8,11 +8,14 @@ import {
   provideRouter,
   Router,
   Scroll,
+  TitleStrategy,
   withComponentInputBinding,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Subject } from 'rxjs';
 import { routes } from '../../app.routes';
+import { Language } from '../../shared/language/language';
+import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { CATEGORIES, page, summary } from './catalog-testing';
 
 describe('CatalogPage', () => {
@@ -22,6 +25,7 @@ describe('CatalogPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes, withComponentInputBinding()),
+        { provide: TitleStrategy, useClass: StoreTitleStrategy },
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -146,6 +150,53 @@ describe('CatalogPage', () => {
     await harness.fixture.whenStable();
 
     expect(harness.routeNativeElement!.querySelectorAll('app-product-card')).toHaveLength(1);
+  });
+
+  it('asks again in Spanish when the language changes, and says everything in it', async () => {
+    const harness = await open('/?category=processors');
+    answerCategories();
+    http.expectOne((r) => r.url === '/api/v1/products').flush(page([summary()]));
+    await harness.fixture.whenStable();
+
+    TestBed.inject(Language).current.set('es');
+    TestBed.tick();
+    const categories = http.expectOne('/api/v1/categories');
+    const products = http.expectOne((r) => r.url === '/api/v1/products');
+    expect(categories.request.headers.get('Accept-Language')).toBe('es');
+    expect(products.request.headers.get('Accept-Language')).toBe('es');
+    categories.flush([{ slug: 'processors', name: 'Procesadores' }]);
+    products.flush(page([summary({ stock: 2 })]));
+    await harness.fixture.whenStable();
+    const view = harness.routeNativeElement!;
+
+    expect(text(view.querySelector('h1'))).toBe('Procesadores');
+    expect(text(view.querySelector('#catalog-heading + p'))).toBe('1 producto');
+    expect([...view.querySelectorAll('nav a')].map(text)).toEqual([
+      'Todos los componentes',
+      'Procesadores',
+    ]);
+    expect([...view.querySelectorAll('option')].map(text)).toEqual([
+      'Marca',
+      'Precio: de menor a mayor',
+      'Precio: de mayor a menor',
+    ]);
+    expect(text(view.querySelector('app-stock-badge'))).toBe('Quedan 2');
+    expect(TestBed.inject(Title).getTitle()).toBe('Procesadores · PC Parts Store');
+  });
+
+  it('keeps its title when only the order of the list changes', async () => {
+    const harness = await open('/?category=processors');
+    answerCategories();
+    http.expectOne((r) => r.url === '/api/v1/products').flush(page([summary()]));
+    await harness.fixture.whenStable();
+
+    const sorted = TestBed.inject(Router).navigateByUrl('/?category=processors&sort=price-asc');
+    await sorted;
+    TestBed.tick();
+    http.expectOne((r) => r.url === '/api/v1/products').flush(page([summary()]));
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Title).getTitle()).toBe('Processors · PC Parts Store');
   });
 
   it('returns to where the list was once its products are back', async () => {

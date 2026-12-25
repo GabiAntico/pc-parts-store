@@ -1,11 +1,21 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { defineTexts, injectTexts } from '../language/language';
 import { Theme, ThemeChoice } from './theme';
 
-const LABELS: Record<ThemeChoice, string> = {
-  system: 'Theme: system',
-  light: 'Theme: light',
-  dark: 'Theme: dark',
-};
+const TEXTS = defineTexts({
+  en: {
+    themes: {
+      system: 'Theme: system',
+      light: 'Theme: light',
+      dark: 'Theme: dark',
+    } as Readonly<Record<ThemeChoice, string>>,
+    change: 'Change theme',
+  },
+  es: {
+    themes: { system: 'Tema: el del sistema', light: 'Tema: claro', dark: 'Tema: oscuro' },
+    change: 'Cambiar tema',
+  },
+});
 
 /** One button that moves through the themes; its label says the current one. */
 @Component({
@@ -15,7 +25,7 @@ const LABELS: Record<ThemeChoice, string> = {
     <button
       type="button"
       class="inline-flex size-9 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
-      [attr.aria-label]="label() + '. Change theme'"
+      [attr.aria-label]="label() + '. ' + texts().change"
       [title]="label()"
       (click)="theme.next()"
     >
@@ -69,5 +79,6 @@ const LABELS: Record<ThemeChoice, string> = {
 })
 export class ThemeToggle {
   protected readonly theme = inject(Theme);
-  protected readonly label = computed(() => LABELS[this.theme.choice()]);
+  protected readonly texts = injectTexts(TEXTS);
+  protected readonly label = computed(() => this.texts().themes[this.theme.choice()]);
 }

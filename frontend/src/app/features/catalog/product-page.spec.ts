@@ -5,6 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { Language } from '../../shared/language/language';
 import { Cart } from '../cart/cart';
 import { product } from './catalog-testing';
 
@@ -88,6 +89,25 @@ describe('ProductPage', () => {
 
     expect(harness.routeNativeElement!.querySelector('aside button')).toBeNull();
     expect(text(harness.routeNativeElement!.querySelector('aside'))).toContain('Out of stock');
+  });
+
+  it('shows the product in Spanish', async () => {
+    TestBed.inject(Language).current.set('es');
+    TestBed.inject(Cart).add('amd-ryzen-7-9800x3d', 2);
+    const harness = await RouterTestingHarness.create('/products/amd-ryzen-7-9800x3d');
+    TestBed.tick();
+    const request = http.expectOne('/api/v1/products/amd-ryzen-7-9800x3d');
+    expect(request.request.headers.get('Accept-Language')).toBe('es');
+    request.flush(product({ stock: 2 }));
+    await harness.fixture.whenStable();
+    const view = harness.routeNativeElement!;
+
+    expect(text(view.querySelector('nav a'))).toBe('Catálogo');
+    expect(text(view.querySelector('h2'))).toBe('Especificaciones');
+    expect(text(view.querySelector('aside button'))).toBe('Agregar al carrito');
+    expect(text(view.querySelector('aside [role="status"]'))).toBe(
+      'Tenés 2 en el carrito, el máximo que podés comprar. Ver el carrito',
+    );
   });
 
   it('says when the product does not exist', async () => {
