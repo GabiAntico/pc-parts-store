@@ -125,6 +125,17 @@ public class CheckoutService {
         return waiting.size();
     }
 
+    /**
+     * Asks again for the payment of an order that waits for it, with the card and the key it was placed with, so it
+     * never charges twice. An order that does not wait is returned as it is.
+     *
+     * @throws OrderNotFoundException when there is no order with this id
+     */
+    public Order payAgain(UUID id) {
+        var order = order(id);
+        return WAITING.contains(order.status()) ? pay(order) : order;
+    }
+
     /** @throws OrderNotFoundException when there is no order with this id */
     public Order order(UUID id) {
         return find(id).orElseThrow(OrderNotFoundException::new);
@@ -138,10 +149,7 @@ public class CheckoutService {
             throw new OrderConflictException();
         }
         // Not answered yet, or unknown: asking again with the same key is safe, and finds out.
-        return switch (order.status()) {
-            case AWAITING_PAYMENT, PAYMENT_PENDING -> pay(order);
-            default -> order;
-        };
+        return WAITING.contains(order.status()) ? pay(order) : order;
     }
 
     private Order takeStockAndSave(PlaceOrderCommand command, TestCard card) {

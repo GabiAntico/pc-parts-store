@@ -80,22 +80,6 @@ export const CART_NOT_READY = 'checkout.cart_not_ready';
 export const ORDER_EXISTS = 'checkout.order_exists';
 export const PAYMENTS_UNAVAILABLE = 'checkout.payments_unavailable';
 
-/**
- * The request that placed an order, rebuilt from it: sending it again asks the orchestrator again with the
- * same key, which completes a payment that was not answered and never charges twice.
- */
-export function placeOrderRequest(order: Order): PlaceOrderRequest | undefined {
-  if (!order.testCard) {
-    return undefined;
-  }
-  return {
-    customer: order.customer,
-    shippingAddress: order.shippingAddress,
-    lines: order.lines.map((line) => ({ product: line.slug, quantity: line.quantity })),
-    testCard: order.testCard.id,
-  };
-}
-
 /** The 24 jurisdictions of Argentina, for the address. */
 export const PROVINCES = [
   'Buenos Aires',

@@ -255,7 +255,7 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Decision:**
   - **The checkout page chooses the order's id when it opens** (`crypto.randomUUID()`), and keeps it for every try from that page. A retry after "the store could not be reached" is the same order, never a second charge (D-019). Opening the page again, as "Try another card" does, chooses a new one.
   - **The cart is emptied once the order is placed**, unless its payment failed. A failed payment leaves the cart as it was, so the customer can try another card. "Try another card" passes the failed order in the navigation's state, and the checkout fills in its customer and address from it, never from storage.
-  - **The order page can send the order again.** For an order awaiting its payment, or with an unknown one, it rebuilds the request from the order (its lines, customer, address and test card) and sends the same `PUT`. The store then asks the orchestrator again with the same key. Until PR 8's webhooks and job, that is how a customer finds out how an unknown payment ended.
+  - **The order page can send the order again** (replaced by D-030). For an order awaiting its payment, or with an unknown one, it rebuilds the request from the order (its lines, customer, address and test card) and sends the same `PUT`. The store then asks the orchestrator again with the same key. Until PR 8's webhooks and job, that is how a customer finds out how an unknown payment ended.
   - **The address of an order is its key** (D-019), so no page sends it to another as a referrer. nginx answers with `Referrer-Policy: no-referrer`, and `index.html` says so too, for hosts without this nginx, such as a static site.
   - **Reactive forms**, validated as the backend validates: a postal code is four digits or a CPA, and the province is one of the 24 jurisdictions. A submit with errors marks every field, says what each needs, and moves the focus to the first one. An answer the store refused moves the focus to its message.
 - **Rejected alternatives:**
@@ -420,3 +420,10 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Angular's own i18n (`@angular/localize`):** it builds one application per language, so changing it loads the store again at another address, and loses what was typed in the checkout.
   - **ngx-translate or Transloco:** the texts are looked up by strings, so a missing or misspelled one shows only when someone opens that page. Two languages and typed objects need no library.
   - **Translating the catalog in the browser:** its texts would live away from the products, and a new product would show in English until the next deploy of the frontend.
+
+## D-030 — Trying a payment again needs only the order
+
+- **Status:** Accepted · 2026-12-25 · replaces that part of D-020
+- **Context:** the order page rebuilt the whole order and sent its `PUT` again to try a payment that was not answered. That needs the card, which works for a test card's name. A card from Mercado Pago's form comes as a one-use token (plan #1, item 10d), which the browser would have to keep, or the API give back.
+- **Decision:** `POST /api/v1/orders/{id}/payment`, with no body, asks the orchestrator again with the card and the key saved with the order, as the job of D-021 does. An order that does not wait for its payment is returned as it is, so a repeat does nothing. The `PUT` still completes a payment when the checkout page sends it again after a lost answer (D-019).
+- **Rejected alternative:** returning the token in the order, for the page to send it back: the browser has no use for it, and the store already has it.
