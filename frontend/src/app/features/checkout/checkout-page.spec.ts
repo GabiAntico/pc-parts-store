@@ -10,7 +10,9 @@ import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { Cart } from '../cart/cart';
 import { QUOTE_URL } from '../cart/cart-api';
 import { line, quote } from '../cart/cart-testing';
-import { ORDERS_URL, TEST_CARDS_URL } from './order-api';
+import { MercadoPagoLoader } from './mercado-pago';
+import { CARD_TOKEN, FakeMercadoPago } from './mercado-pago-testing';
+import { ORDERS_URL, PAYMENT_OPTIONS_URL, PaymentOptions, TEST_CARDS_URL } from './order-api';
 import { order, TEST_CARDS } from './order-testing';
 
 const RANDOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -18,11 +20,14 @@ const RANDOM_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 describe('CheckoutPage', () => {
   let http: HttpTestingController;
   let cart: Cart;
+  let mercadoPago: FakeMercadoPago;
 
   beforeEach(() => {
     localStorage.clear();
+    mercadoPago = new FakeMercadoPago();
     TestBed.configureTestingModule({
       providers: [
+        { provide: MercadoPagoLoader, useValue: { create: async () => mercadoPago } },
         provideRouter(routes, withComponentInputBinding()),
         { provide: TitleStrategy, useClass: StoreTitleStrategy },
         provideHttpClient(),
@@ -39,7 +44,10 @@ describe('CheckoutPage', () => {
     (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
   /** Opens the checkout with one Ryzen in the cart, priced and with its test cards. */
-  async function open(state?: Record<string, unknown>) {
+  async function open(
+    state?: Record<string, unknown>,
+    options: PaymentOptions = { mercadoPago: null },
+  ) {
     cart.add('amd-ryzen-7-9800x3d', 2);
     const harness = await RouterTestingHarness.create();
     await TestBed.inject(Router).navigateByUrl('/checkout', { state });
@@ -48,6 +56,7 @@ describe('CheckoutPage', () => {
       .expectOne(QUOTE_URL)
       .flush(quote([line({ quantity: 2, total: { amount: 179999800, currency: 'ARS' } })]));
     http.expectOne(TEST_CARDS_URL).flush(TEST_CARDS);
+    http.expectOne(PAYMENT_OPTIONS_URL).flush(options);
     await harness.fixture.whenStable();
     return harness;
   }
@@ -126,6 +135,7 @@ describe('CheckoutPage', () => {
       .expectOne(QUOTE_URL)
       .flush(quote([line({ quantity: 9, status: 'not_enough_stock', total: null })]));
     http.expectOne(TEST_CARDS_URL).flush(TEST_CARDS);
+    http.expectOne(PAYMENT_OPTIONS_URL).flush({ mercadoPago: null });
     await harness.fixture.whenStable();
 
     expect(harness.routeNativeElement!.querySelector('form')).toBeNull();
@@ -263,6 +273,132 @@ describe('CheckoutPage', () => {
     expect(element<HTMLInputElement>(harness, '#line2').value).toBe('Piso 3');
     expect(element<HTMLSelectElement>(harness, '#province').value).toBe('Córdoba');
     expect(element<HTMLInputElement>(harness, '#postalCode').value).toBe('X5000ABC');
+  });
+
+  describe('with Mercado Pago', () => {
+    async function openWithItsForm() {
+      const harness = await open(undefined, { mercadoPago: { publicKey: 'test-key' } });
+      fill(harness);
+      chooseCard(harness, 'mercado-pago');
+      await harness.fixture.whenStable();
+      return harness;
+    }
+
+    function enterCard(harness: RouterTestingHarness) {
+      mercadoPago.typeNumber();
+      type(harness, 'card-holder', 'APRO');
+      type(harness, 'card-dni', '12345678');
+    }
+
+    const placed = () =>
+      vi.waitFor(() => http.expectOne((each) => each.url.startsWith(`${ORDERS_URL}/`)));
+
+    it('is offered only when the store has its key, and its form opens when it is chosen', async () => {
+      const harness = await open(undefined, { mercadoPago: { publicKey: 'test-key' } });
+      expect(text(element(harness, 'label:has(input[value="mercado-pago"])'))).toContain(
+        'Mercado Pago, in test mode',
+      );
+      expect(harness.routeNativeElement!.querySelector('app-mercado-pago-form')).toBeNull();
+      expect(mercadoPago.created).toBe(0);
+
+      chooseCard(harness, 'mercado-pago');
+      await harness.fixture.whenStable();
+
+      expect(element(harness, 'app-mercado-pago-form')).not.toBeNull();
+      expect(mercadoPago.created).toBe(3);
+    });
+
+    it('places the order with the card’s brand and token, and sends the same ones again', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+
+      submit(harness);
+      const first = await placed();
+      expect(first.request.body).toMatchObject({
+        mercadoPago: { brand: 'visa', token: CARD_TOKEN },
+      });
+      expect(first.request.body).not.toHaveProperty('testCard');
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      submit(harness);
+      const second = await placed();
+      expect(second.request.url).toBe(first.request.url);
+      expect(second.request.body).toEqual(first.request.body);
+      expect(mercadoPago.holders).toHaveLength(1);
+      second.flush(order());
+      await answerOrderPage(order().id, order());
+    });
+
+    it('sends the same card again after a look at another one, or in another language', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+      submit(harness);
+      const first = await placed();
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      chooseCard(harness, 'timeout');
+      await harness.fixture.whenStable();
+      expect(element<HTMLElement>(harness, 'app-mercado-pago-form').hidden).toBe(true);
+      chooseCard(harness, 'mercado-pago');
+      TestBed.inject(Language).current.set('es');
+      TestBed.tick();
+      http.expectOne(TEST_CARDS_URL).flush(TEST_CARDS);
+      await harness.fixture.whenStable();
+      mercadoPago.token = async () => ({ id: 'b'.repeat(32) });
+
+      submit(harness);
+      const second = await placed();
+      expect(second.request.body).toEqual(first.request.body);
+      second.flush(order());
+      await answerOrderPage(order().id, order());
+    });
+
+    it('keeps its form when the cart changes and the store cannot say again that it takes it', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+
+      cart.setQuantity('amd-ryzen-7-9800x3d', 1);
+      TestBed.tick();
+      http.expectOne(QUOTE_URL).flush(quote([line({ quantity: 1 })]));
+      http.match(TEST_CARDS_URL).forEach((request) => request.flush(TEST_CARDS));
+      const asked = http.match(PAYMENT_OPTIONS_URL);
+      asked.forEach((request) => request.error(new ProgressEvent('error')));
+      await harness.fixture.whenStable();
+
+      expect(asked.length).toBeGreaterThan(0);
+      expect(element<HTMLInputElement>(harness, '#card-dni').value).toBe('12345678');
+      expect(mercadoPago.created).toBe(3);
+    });
+
+    it('places nothing while the card is wrong, and lets it be fixed', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+      mercadoPago.token = () => Promise.reject([{ field: 'securityCode' }]);
+
+      submit(harness);
+
+      await vi.waitFor(() =>
+        expect(text(harness.routeNativeElement)).toContain('Enter the code on the card.'),
+      );
+      expect(element<HTMLButtonElement>(harness, 'button[type="submit"]').disabled).toBe(false);
+    });
+
+    it('places nothing when the customer leaves before Mercado Pago answers', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+      let answer!: (token: { id: string }) => void;
+      mercadoPago.token = () => new Promise((resolve) => (answer = resolve));
+      submit(harness);
+      await vi.waitFor(() => expect(mercadoPago.holders).toHaveLength(1));
+
+      await TestBed.inject(Router).navigateByUrl('/no-such-page');
+      answer({ id: CARD_TOKEN });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      http.expectNone((each) => each.url.startsWith(`${ORDERS_URL}/`));
+    });
   });
 
   it('changes to Spanish without losing what was typed', async () => {

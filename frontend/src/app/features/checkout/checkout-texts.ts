@@ -32,6 +32,8 @@ export const CHECKOUT_TEXTS = defineTexts({
     testCard: 'Test card',
     testCardNote:
       'This store is a demo: choose how the payment should go. No real card is charged.',
+    mercadoPago: 'Mercado Pago, in test mode',
+    mercadoPagoNote: "Enter one of Mercado Pago's test cards in its own form.",
     cardsFailed: 'The test cards could not be loaded.',
     loadingCards: 'Loading the test cards',
 
@@ -80,6 +82,8 @@ export const CHECKOUT_TEXTS = defineTexts({
     testCard: 'Tarjeta de prueba',
     testCardNote:
       'Esta tienda es una demostración: elegí cómo querés que salga el pago. No se cobra ninguna tarjeta real.',
+    mercadoPago: 'Mercado Pago, en modo de prueba',
+    mercadoPagoNote: 'Poné una de las tarjetas de prueba de Mercado Pago en su propio formulario.',
     cardsFailed: 'No se pudieron cargar las tarjetas de prueba.',
     loadingCards: 'Cargando las tarjetas de prueba',
 

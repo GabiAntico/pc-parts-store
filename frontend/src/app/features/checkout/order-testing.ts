@@ -30,6 +30,7 @@ export function order(overrides: Partial<Order> = {}): Order {
     total: { amount: 179999800, currency: 'ARS' },
     refunded: { amount: 0, currency: 'ARS' },
     testCard: { id: 'approved', label: 'Approved' },
+    mercadoPago: null,
     payment: { status: 'authorized', reason: null },
     createdAt: '2026-12-24T12:00:00Z',
     ...overrides,

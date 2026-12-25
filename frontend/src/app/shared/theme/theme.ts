@@ -1,4 +1,4 @@
-import { DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
@@ -16,7 +16,16 @@ export class Theme {
 
   readonly choice = signal<ThemeChoice>(this.stored());
 
+  private readonly system = this.document.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+  private readonly systemDark = signal(this.system?.matches ?? false);
+
+  /** Whether the page is dark now, for what CSS cannot reach, such as the fields in another site's frame. */
+  readonly dark = computed(() =>
+    this.choice() === 'system' ? this.systemDark() : this.choice() === 'dark',
+  );
+
   constructor() {
+    this.system?.addEventListener('change', ({ matches }) => this.systemDark.set(matches));
     effect(() => {
       const choice = this.choice();
       const classes = this.document.documentElement.classList;

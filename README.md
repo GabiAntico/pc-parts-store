@@ -33,6 +33,8 @@ The last step writes the store's API key and a password for the orchestrator's p
 | The orchestrator API | http://localhost:8080/scalar            |
 | Its merchant panel   | http://localhost:8081                   |
 
+**Mercado Pago, in test mode (optional, D-031):** put the *test* credentials of a Mercado Pago application in `.env`, as `MERCADOPAGO_PUBLIC_KEY` and `MERCADOPAGO_ACCESS_TOKEN`, and the checkout also takes its [test cards](https://www.mercadopago.com.ar/developers/es/docs/checkout-api-orders/resources/test-cards), in its own form. No money moves. It needs the orchestrator from v1.4.0 on.
+
 `scripts/e2e.sh` runs the end-to-end tests: a browser buys, ships, cancels and refunds against both applications, in an environment of its own that is deleted at the end (D-026).
 
 ## Stack

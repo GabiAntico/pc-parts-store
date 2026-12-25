@@ -55,6 +55,8 @@ This store sells computer components and takes its payments through the [payment
 
 With the public key of Mercado Pago's **test** credentials (`MERCADOPAGO_PUBLIC_KEY`), the checkout also takes a card entered in Mercado Pago's own form (D-031). **No money moves:** it is for its test cards only. Without the key the store does not offer it.
 
+- **It is one more choice next to the test cards.** The number, the date and the code are typed in Mercado Pago's own frames, inside the checkout page; the name on the card and the holder's DNI, next to them. The page says never to enter a real card, and links to Mercado Pago's test cards.
+- **Credit cards only, in one payment.** The form says so when the number is of any other.
 - **The card's number, date and code never reach the store.** Mercado Pago gives the browser a one-use token for them, and the store keeps only that token and the card's brand.
 - **The payment goes through the orchestrator,** as every other: it needs a version with Mercado Pago, and the access token of the same credentials set there (`MERCADOPAGO_ACCESS_TOKEN`). The store never has that token.
 - **It must ship within 5 days:** Mercado Pago holds the money for that long. Then the authorization expires.
