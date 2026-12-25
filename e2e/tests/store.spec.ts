@@ -7,6 +7,7 @@ import {
   pay,
   payment,
   paymentId,
+  PRODUCT,
   stock,
 } from './shop.js';
 
@@ -39,7 +40,7 @@ test('an order is paid, shipped and refunded, and its payment goes with it', asy
     refundedAmount: 150050,
   });
   await page.reload();
-  await expect(page.getByText(/1\.500,50 went back to your card/)).toBeVisible();
+  await expect(page.getByText(/ARS\s1,500\.50 went back to your card/)).toBeVisible();
 
   // The form offers everything that is left.
   await admin.getByRole('button', { name: 'Refund' }).click();
@@ -133,4 +134,30 @@ test('a declined card charges nothing, and the customer tries another', async ({
   await expectOrder(page, 'Thank you: your order is paid');
   expect(paid).not.toBe(declined);
   expect(await stock(request)).toBe(before - 1);
+});
+
+test.describe('with a browser in Spanish', () => {
+  test.use({ locale: 'es-AR' });
+
+  test('the store is in Spanish, its products too, until the customer changes it', async ({
+    page,
+  }) => {
+    await page.goto('/?category=processors');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Procesadores');
+    await expect(page).toHaveTitle('Procesadores · PC Parts Store');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+
+    await page.goto(`/products/${PRODUCT}`);
+    await expect(page.getByRole('heading', { name: 'Especificaciones' })).toBeVisible();
+    await expect(page.getByText('Núcleos', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^\s*\$\s899\.999,00\s*$/)).toBeVisible();
+
+    await page.getByRole('button', { name: 'English' }).click();
+    await expect(page.getByRole('heading', { name: 'Specifications' })).toBeVisible();
+    await expect(page.getByText('Cores', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^\s*ARS\s899,999\.00\s*$/)).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Specifications' })).toBeVisible();
+  });
 });

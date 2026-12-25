@@ -69,7 +69,7 @@ describe('CatalogPage', () => {
     const cards = [...view.querySelectorAll('app-product-card')];
     expect(cards).toHaveLength(2);
     expect(text(cards[0])).toContain('Ryzen 7 9800X3D');
-    expect(text(cards[0])).toContain('$ 899.999,00');
+    expect(text(cards[0])).toContain('ARS 899,999.00');
     expect(text(cards[0])).toContain('AM5');
     expect(text(cards[1])).toContain('Out of stock');
     expect(cards[0].querySelector('a')?.getAttribute('href')).toBe('/products/amd-ryzen-7-9800x3d');

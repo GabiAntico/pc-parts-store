@@ -37,7 +37,7 @@ describe('ProductPage', () => {
     const view = harness.routeNativeElement!;
 
     expect(text(view.querySelector('h1'))).toBe('Ryzen 7 9800X3D');
-    expect(text(view.querySelector('aside'))).toContain('$ 899.999,00');
+    expect(text(view.querySelector('aside'))).toContain('ARS 899,999.00');
     expect(text(view.querySelector('aside'))).toContain('Only 2 left');
     expect([...view.querySelectorAll('dt')].map(text)).toEqual(['Cores', 'Socket', 'Power']);
     expect(text(view.querySelector('nav[aria-label="Breadcrumb"]'))).toContain('Processors');

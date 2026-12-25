@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import {
   afterNextRender,
@@ -17,8 +16,9 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { injectTexts } from '../../shared/language/language';
-import { formatMoney, MoneyPipe, toMajorUnits, toMinorUnits } from '../../shared/money';
+import { DateTimePipe } from '../../shared/date-time';
+import { injectTexts, Language } from '../../shared/language/language';
+import { formatMoney, Money, MoneyPipe, toMajorUnits, toMinorUnits } from '../../shared/money';
 import { pageTitle } from '../../shared/store-title-strategy';
 import {
   ADMIN_ORDERS_URL,
@@ -39,7 +39,7 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
 @Component({
   selector: 'app-admin-order-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MoneyPipe, ReactiveFormsModule, RouterLink, StatusBadge],
+  imports: [DateTimePipe, MoneyPipe, ReactiveFormsModule, RouterLink, StatusBadge],
   template: `
     @let text = texts();
     <a
@@ -56,12 +56,7 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
         <app-status-badge [status]="order.status" />
       </div>
       <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        {{
-          text.dates(
-            (order.createdAt | date: 'd MMM y, HH:mm') ?? '',
-            (current.updatedAt | date: 'd MMM y, HH:mm') ?? ''
-          )
-        }}
+        {{ text.dates(order.createdAt | dateTime, current.updatedAt | dateTime) }}
       </p>
 
       @if (current.conflictPaymentId) {
@@ -251,6 +246,7 @@ export class OrderDetailPage {
   private readonly http = inject(HttpClient);
   private readonly title = inject(Title);
   private readonly injector = inject(Injector);
+  private readonly language = inject(Language);
 
   protected readonly texts = injectTexts(ADMIN_TEXTS);
   protected readonly primary = primary;
@@ -346,9 +342,9 @@ export class OrderDetailPage {
     const { refundable } = current;
     const amount = toMinorUnits(this.amount.value ?? 0, refundable.currency);
     if (amount === undefined || amount <= 0 || amount > refundable.amount) {
-      const least = formatMoney({ amount: 1, currency: refundable.currency });
-      const most = formatMoney(refundable);
-      this.amountError.set((text) => text.amountError(least, most));
+      const write = (money: Money) => formatMoney(money, this.language.locale());
+      const least = { amount: 1, currency: refundable.currency };
+      this.amountError.set((text) => text.amountError(write(least), write(refundable)));
       return undefined;
     }
     this.amountError.set(undefined);

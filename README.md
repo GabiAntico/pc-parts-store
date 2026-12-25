@@ -9,6 +9,8 @@ The orchestrator shows the provider's side of online payments; this store shows 
 - a webhook is trusted only after its signature is checked, and applied once;
 - each order stays in step with its payment, from checkout to shipping, cancellation and refunds.
 
+The store, its catalog and its back office are in English and Spanish (D-029).
+
 **Status:** being built. The plan and its progress are in the [plan issue](https://github.com/GabiAntico/pc-parts-store/issues/1).
 
 ## Run it locally

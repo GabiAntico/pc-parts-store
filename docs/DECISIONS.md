@@ -190,7 +190,7 @@ Architecture, technology and process decisions, with the reasoning behind them. 
     - `GET /api/v1/products/{slug}`.
 
     Products are addressed by their **slug**, which is readable and stable.
-  - **Money is minor units plus the currency** (`{"amount": 89999900, "currency": "ARS"}`), as the orchestrator writes it. The frontend formats it with `Intl` in `es-AR`, and the currency says how many minor units make one unit.
+  - **Money is minor units plus the currency** (`{"amount": 89999900, "currency": "ARS"}`), as the orchestrator writes it. The frontend formats it with `Intl` as the store's language writes it (D-029), and the currency says how many minor units make one unit.
   - **Errors:**
     - an unknown category or product is a `404` problem detail with a stable `code` (`catalog.category_not_found`, `catalog.product_not_found`), mapped from the `NotFoundException`s of `shared`;
     - a bad `page`, `size` or `sort` is Spring's own `400` problem detail.
@@ -411,6 +411,8 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **The pages' texts are typed dictionaries,** one per feature, next to its pages (`cart-texts.ts`). `defineTexts` takes the English and the Spanish ones, and the build fails when a text is missing in either. A text with a number or a name is a function, so each language orders and counts its own way. A page reads them through a signal (`injectTexts`), so changing the language changes the page on screen, with whatever was typed in it, and each dictionary travels with its lazy page.
   - **The requests whose answer has texts carry `Language.headers()`.** In an `httpResource` that is also what makes it ask again when the language changes. A cart's prices have no texts, and are not asked for again.
   - **A route's `title` is a key** of the titles both languages have. A page whose title comes from data has none there and sets its own, always, so the two never write over each other.
+  - **The store starts in the browser's language:** the first of `navigator.languages` that it speaks, or English. The switch in the header changes it on every page, back office included, and only that choice is kept (`localStorage`), never the guess.
+  - **Each language writes amounts and dates its own way,** with `Intl`: "$ 899.999,00" in Spanish and "ARS 899,999.00" in English, where a "$" alone would be read as dollars. English dates are written as in "24 Dec 2026", which nobody reads as another day. The two pipes are not pure, so what is on the screen changes with the language.
   - **Technical values keep their decimal point** ("4.7 GHz"), as the makers write them; only words are translated.
 - **Rejected alternatives:**
   - **A translations table, with a row per text and language:** a new language would need no new columns, but nothing would refuse a missing row, and every list would need another join. Two languages are what the store needs.

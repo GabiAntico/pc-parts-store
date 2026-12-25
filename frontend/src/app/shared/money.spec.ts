@@ -1,13 +1,20 @@
-import { formatMoney, toMajorUnits, toMinorUnits } from './money';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { DateTimePipe } from './date-time';
+import { Language } from './language/language';
+import { formatMoney, MoneyPipe, toMajorUnits, toMinorUnits } from './money';
 
 /** Intl separates the symbol with a no-break space; the tests read it as a plain one. */
 const plain = (text: string) => text.replace(/\s/g, ' ');
 
 describe('formatMoney', () => {
-  it('writes pesos the Argentine way, from minor units', () => {
-    expect(plain(formatMoney({ amount: 125000050, currency: 'ARS' }))).toBe('$ 1.250.000,50');
-    expect(plain(formatMoney({ amount: 89999900, currency: 'ARS' }))).toBe('$ 899.999,00');
-    expect(plain(formatMoney({ amount: 5, currency: 'ARS' }))).toBe('$ 0,05');
+  it.each([
+    [125000050, '$ 1.250.000,50', 'ARS 1,250,000.50'],
+    [89999900, '$ 899.999,00', 'ARS 899,999.00'],
+    [5, '$ 0,05', 'ARS 0.05'],
+  ])('writes %i cents of a peso as each language does', (amount, spanish, english) => {
+    expect(plain(formatMoney({ amount, currency: 'ARS' }, 'es-AR'))).toBe(spanish);
+    expect(plain(formatMoney({ amount, currency: 'ARS' }, 'en-GB'))).toBe(english);
   });
 
   it('knows how many minor units each currency has', () => {
@@ -27,5 +34,30 @@ describe('typed amounts', () => {
   it('are not rounded when they have more decimals than the currency', () => {
     expect(toMinorUnits(10.005, 'ARS')).toBeUndefined();
     expect(toMinorUnits(1.5, 'JPY')).toBeUndefined();
+  });
+});
+
+describe('amounts and dates on a page', () => {
+  @Component({
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [DateTimePipe, MoneyPipe],
+    template: `{{ price() | money }}, {{ moment | dateTime }}`,
+  })
+  class Page {
+    readonly price = signal({ amount: 89999900, currency: 'ARS' });
+    // In the time zone of whoever runs the tests.
+    readonly moment = new Date(2026, 11, 24, 21, 5).toISOString();
+  }
+
+  it('are written again when the language changes', async () => {
+    const fixture = TestBed.createComponent(Page);
+    const page = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    expect(plain(page.textContent)).toBe('ARS 899,999.00, 24 Dec 2026, 21:05');
+
+    TestBed.inject(Language).current.set('es');
+    await fixture.whenStable();
+
+    expect(plain(page.textContent)).toBe('$ 899.999,00, 24 de dic de 2026, 21:05');
   });
 });
