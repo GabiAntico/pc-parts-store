@@ -3,7 +3,6 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
-  computed,
   DestroyRef,
   DOCUMENT,
   ElementRef,
@@ -428,10 +427,15 @@ export class CheckoutPage {
     this.cart.lines().length > 0 ? PAYMENT_OPTIONS_URL : undefined,
   );
 
-  /** Undefined when the store does not take Mercado Pago's cards, or could not say so: the test cards are there. */
-  protected readonly mercadoPagoKey = computed(() =>
-    this.options.hasValue() ? this.options.value().mercadoPago?.publicKey : undefined,
-  );
+  /**
+   * Undefined when the store does not take Mercado Pago's cards, or could not say so: the test cards are there. Once
+   * known it stays: its form must not go away while someone fills it in, such as when the cart changes in another tab.
+   */
+  protected readonly mercadoPagoKey = linkedSignal<string | undefined, string | undefined>({
+    source: () =>
+      this.options.hasValue() ? this.options.value().mercadoPago?.publicKey : undefined,
+    computation: (key, previous) => key ?? previous?.value,
+  });
 
   protected readonly form = new FormGroup({
     name: new FormControl('', {

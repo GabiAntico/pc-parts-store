@@ -355,6 +355,23 @@ describe('CheckoutPage', () => {
       await answerOrderPage(order().id, order());
     });
 
+    it('keeps its form when the cart changes and the store cannot say again that it takes it', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+
+      cart.setQuantity('amd-ryzen-7-9800x3d', 1);
+      TestBed.tick();
+      http.expectOne(QUOTE_URL).flush(quote([line({ quantity: 1 })]));
+      http.match(TEST_CARDS_URL).forEach((request) => request.flush(TEST_CARDS));
+      const asked = http.match(PAYMENT_OPTIONS_URL);
+      asked.forEach((request) => request.error(new ProgressEvent('error')));
+      await harness.fixture.whenStable();
+
+      expect(asked.length).toBeGreaterThan(0);
+      expect(element<HTMLInputElement>(harness, '#card-dni').value).toBe('12345678');
+      expect(mercadoPago.created).toBe(3);
+    });
+
     it('places nothing while the card is wrong, and lets it be fixed', async () => {
       const harness = await openWithItsForm();
       enterCard(harness);
