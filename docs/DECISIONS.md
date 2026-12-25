@@ -427,3 +427,17 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Context:** the order page rebuilt the whole order and sent its `PUT` again to try a payment that was not answered. That needs the card, which works for a test card's name. A card from Mercado Pago's form comes as a one-use token (plan #1, item 10d), which the browser would have to keep, or the API give back.
 - **Decision:** `POST /api/v1/orders/{id}/payment`, with no body, asks the orchestrator again with the card and the key saved with the order, as the job of D-021 does. An order that does not wait for its payment is returned as it is, so a repeat does nothing. The `PUT` still completes a payment when the checkout page sends it again after a lost answer (D-019).
 - **Rejected alternative:** returning the token in the order, for the page to send it back: the browser has no use for it, and the store already has it.
+
+## D-031 — Mercado Pago's cards at the checkout, in test mode
+
+- **Status:** Accepted · 2026-12-25 · refines D-011 and D-019
+- **Context:** the owner chose to show a real processor in its test mode. The orchestrator has it since its D-058, and takes `mp:<brand>:<token>` as the payment method. The token comes from Mercado Pago's form in the customer's browser.
+- **Decision (the API):**
+  - **An order is paid with one card:** a `testCard`, by its id, or a `mercadoPago` one, with its brand and its one-use token. Both or none is a `400` with `checkout.one_card`.
+  - **The browser sends the brand and the token apart, and the backend builds the orchestrator's token.** Each is checked by its exact shape, so the browser still cannot ask for a `tok_*` (D-019).
+  - **The order keeps the token,** because every try of its payment must send the same card (D-019). It works once, only with the store's own credentials, and is no card data. It is never given back or logged: an order shows only the brand.
+  - **`GET /api/v1/payment-options` says whether the store offers it,** with the public key the form needs. So it is turned on by the backend's environment alone, and the frontend stays one build for every environment.
+  - **The access token is only the orchestrator's.** Compose passes it there, and the backend never sees it.
+- **Rejected alternatives:**
+  - **The public key in the frontend's build or in nginx's environment:** a build per environment, or a second place that must agree with the backend.
+  - **Paying Mercado Pago from the store:** the orchestrator exists so that a merchant does not integrate each processor.

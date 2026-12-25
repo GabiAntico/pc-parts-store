@@ -11,7 +11,8 @@ import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Refused;
 import io.github.gabiantico.pcpartsstore.payment.application.AuthorizationResult.Unanswered;
 import io.github.gabiantico.pcpartsstore.payment.application.PaymentGateway;
-import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
+import io.github.gabiantico.pcpartsstore.payment.application.PaymentOptions;
+import io.github.gabiantico.pcpartsstore.payment.domain.MercadoPagoCard;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;
@@ -43,6 +44,7 @@ public class CheckoutService {
     private final CartService carts;
     private final CatalogService catalog;
     private final PaymentGateway payments;
+    private final PaymentOptions options;
     private final OrderRepository orders;
     private final OrderPayments orderPayments;
     private final Clock clock;
@@ -53,6 +55,7 @@ public class CheckoutService {
             CartService carts,
             CatalogService catalog,
             PaymentGateway payments,
+            PaymentOptions options,
             OrderRepository orders,
             OrderPayments orderPayments,
             Clock clock,
@@ -60,6 +63,7 @@ public class CheckoutService {
         this.carts = carts;
         this.catalog = catalog;
         this.payments = payments;
+        this.options = options;
         this.orders = orders;
         this.orderPayments = orderPayments;
         this.clock = clock;
@@ -72,30 +76,33 @@ public class CheckoutService {
      * Places the order, or repeats it when the browser sends its id again.
      *
      * @throws InvalidOrderIdException when the id is not a random UUID: it is what keeps the order private (D-019)
-     * @throws UnknownTestCardException when the card is none of the test cards
      * @throws OrderConflictException when the id is an order placed with something else
      * @throws CartNotReadyException when a line cannot be bought as it is: nothing is taken or saved
-     * @throws PaymentsUnavailableException when the store has no API key for the orchestrator
+     * @throws PaymentsUnavailableException when the store has no API key for the orchestrator, or takes no cards from
+     *     Mercado Pago's form and this is one
      */
     public PlacedOrder place(PlaceOrderCommand command) {
         if (!isRandom(command.orderId())) {
             throw new InvalidOrderIdException();
         }
-        var card = TestCard.byId(command.testCard()).orElseThrow(UnknownTestCardException::new);
         var existing = find(command.orderId());
         if (existing.isPresent()) {
-            return new PlacedOrder(repeat(existing.get(), command, card), false);
+            return new PlacedOrder(repeat(existing.get(), command), false);
         }
         if (!payments.isConfigured()) {
-            throw new PaymentsUnavailableException();
+            throw PaymentsUnavailableException.noOrchestrator();
+        }
+        if (command.card() instanceof MercadoPagoCard
+                && options.mercadoPagoPublicKey().isEmpty()) {
+            throw PaymentsUnavailableException.noMercadoPago();
         }
         Order order;
         try {
-            order = transaction.execute(status -> takeStockAndSave(command, card));
+            order = transaction.execute(status -> takeStockAndSave(command));
         } catch (DataIntegrityViolationException exception) {
             // Another request with this id saved its order first: this one repeats it.
             var saved = find(command.orderId()).orElseThrow(() -> exception);
-            return new PlacedOrder(repeat(saved, command, card), false);
+            return new PlacedOrder(repeat(saved, command), false);
         }
         return new PlacedOrder(pay(order), true);
     }
@@ -141,18 +148,22 @@ public class CheckoutService {
         return find(id).orElseThrow(OrderNotFoundException::new);
     }
 
-    private Order repeat(Order order, PlaceOrderCommand command, TestCard card) {
+    private Order repeat(Order order, PlaceOrderCommand command) {
         var lines = command.lines().stream()
                 .map(line -> new ProductQuantity(line.productSlug(), line.quantity()))
                 .toList();
-        if (!order.placedWith(lines, command.customer(), command.shippingAddress(), card.token())) {
+        if (!order.placedWith(
+                lines,
+                command.customer(),
+                command.shippingAddress(),
+                command.card().token())) {
             throw new OrderConflictException();
         }
         // Not answered yet, or unknown: asking again with the same key is safe, and finds out.
         return WAITING.contains(order.status()) ? pay(order) : order;
     }
 
-    private Order takeStockAndSave(PlaceOrderCommand command, TestCard card) {
+    private Order takeStockAndSave(PlaceOrderCommand command) {
         // Priced and checked by the backend, as the cart page shows it (D-018).
         var quote = carts.quote(command.lines());
         if (!quote.ready()) {
@@ -180,7 +191,7 @@ public class CheckoutService {
                 command.customer(),
                 command.shippingAddress(),
                 lines,
-                card.token(),
+                command.card().token(),
                 clock.instant());
         orders.add(order);
         return order;
