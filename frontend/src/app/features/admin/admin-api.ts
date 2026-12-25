@@ -1,5 +1,5 @@
 import { Money } from '../../shared/money';
-import { Order, OrderStatus } from '../checkout/order-api';
+import { Order, ORDER_STATUSES, OrderStatus } from '../checkout/order-api';
 
 /** The back office API's bodies (backend: admin/web, order/web/BackOfficeOrderController). */
 
@@ -18,6 +18,17 @@ export const NOT_CONFIGURED = 'admin.not_configured';
 
 /** The problem code of a refund whose id was already used with another amount (D-023). */
 export const REFUND_EXISTS = 'order.refund_exists';
+
+/** The problem codes of an action the order, or its payment, did not take (backend: OrderActionException). */
+export type OrderProblem =
+  | 'order.cannot_ship'
+  | 'order.cannot_cancel'
+  | 'order.cannot_refund'
+  | 'order.payment_rejected'
+  | 'order.payment_unavailable'
+  | 'order.nothing_to_release'
+  | 'order.refund_too_large'
+  | typeof REFUND_EXISTS;
 
 export interface OrderItem {
   readonly id: string;
@@ -54,28 +65,11 @@ export interface AdminOrder {
   readonly updatedAt: string;
 }
 
-export const STATUS_LABELS: Readonly<Record<OrderStatus, string>> = {
-  awaiting_payment: 'Awaiting payment',
-  payment_pending: 'Payment pending',
-  paid: 'Paid',
-  payment_failed: 'Payment failed',
-  shipped: 'Shipped',
-  cancelled: 'Cancelled',
-  partially_refunded: 'Partially refunded',
-  refunded: 'Refunded',
-};
-
 /** The filters of the order list: a status, or the orders whose payment may hold money to release. */
-export type OrderFilter = OrderStatus | 'conflict';
+export const FILTERS = [...ORDER_STATUSES, 'conflict'] as const;
 
-export const FILTERS: readonly { readonly value: OrderFilter; readonly label: string }[] = [
-  ...(Object.keys(STATUS_LABELS) as OrderStatus[]).map((value) => ({
-    value,
-    label: STATUS_LABELS[value],
-  })),
-  { value: 'conflict', label: 'Money to release' },
-];
+export type OrderFilter = (typeof FILTERS)[number];
 
 export function isFilter(value: string | undefined): value is OrderFilter {
-  return FILTERS.some((filter) => filter.value === value);
+  return FILTERS.some((filter) => filter === value);
 }

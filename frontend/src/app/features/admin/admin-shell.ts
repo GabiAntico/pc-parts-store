@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { injectTexts } from '../../shared/language/language';
 import { AdminSession, SIGN_IN_PATH } from './admin-session';
+import { ADMIN_TEXTS } from './admin-texts';
 
 /** What every page of the back office has around it: where it is, who is signed in, and the way out. */
 @Component({
@@ -8,20 +10,21 @@ import { AdminSession, SIGN_IN_PATH } from './admin-session';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, RouterOutlet],
   template: `
+    @let text = texts();
     <div
       class="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-zinc-200 pb-4 text-sm dark:border-zinc-800"
     >
-      <nav aria-label="Back office" class="flex items-center gap-4">
-        <span class="font-semibold">Back office</span>
+      <nav [attr.aria-label]="text.backOffice" class="flex items-center gap-4">
+        <span class="font-semibold">{{ text.backOffice }}</span>
         <a
           routerLink="/admin/orders"
           class="font-medium text-brand-700 hover:underline dark:text-brand-300"
-          >Orders</a
+          >{{ text.orders }}</a
         >
       </nav>
       <div class="flex items-center gap-4">
         @if (session.username(); as username) {
-          <span class="text-zinc-600 dark:text-zinc-400">Signed in as {{ username }}</span>
+          <span class="text-zinc-600 dark:text-zinc-400">{{ text.signedInAs(username) }}</span>
         }
         <button
           type="button"
@@ -29,12 +32,12 @@ import { AdminSession, SIGN_IN_PATH } from './admin-session';
           [disabled]="leaving()"
           (click)="signOut()"
         >
-          Sign out
+          {{ text.signOut }}
         </button>
       </div>
       @if (failed()) {
         <p role="alert" class="w-full font-medium text-red-700 dark:text-red-400">
-          You are still signed in: the store could not be reached. Try again in a moment.
+          {{ text.signOutFailed }}
         </p>
       }
     </div>
@@ -43,6 +46,7 @@ import { AdminSession, SIGN_IN_PATH } from './admin-session';
 })
 export class AdminShell {
   protected readonly session = inject(AdminSession);
+  protected readonly texts = injectTexts(ADMIN_TEXTS);
   private readonly router = inject(Router);
 
   protected readonly leaving = signal(false);

@@ -33,15 +33,18 @@ export interface PlaceOrderRequest {
   readonly testCard: string;
 }
 
-export type OrderStatus =
-  | 'awaiting_payment'
-  | 'payment_pending'
-  | 'paid'
-  | 'payment_failed'
-  | 'shipped'
-  | 'cancelled'
-  | 'partially_refunded'
-  | 'refunded';
+export const ORDER_STATUSES = [
+  'awaiting_payment',
+  'payment_pending',
+  'paid',
+  'payment_failed',
+  'shipped',
+  'cancelled',
+  'partially_refunded',
+  'refunded',
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface OrderLine {
   readonly slug: string;

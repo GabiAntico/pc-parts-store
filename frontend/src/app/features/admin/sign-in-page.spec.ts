@@ -1,6 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { Language } from '../../shared/language/language';
 import { ADMIN_ORDERS_URL, SESSION_URL } from './admin-api';
 import {
   answerSession,
@@ -129,5 +130,24 @@ describe('the way in to the back office', () => {
     expect(text(harness.routeNativeElement!.querySelector('[role="alert"]'))).toContain(
       'You are still signed in',
     );
+  });
+
+  it('explains a failure in the language of the moment', async () => {
+    const harness = await openAs(http, 'nobody', '/admin/sign-in');
+    const page = harness.routeNativeElement!;
+    send(page).flush(
+      { code: 'admin.too_many_attempts' },
+      { status: 429, statusText: 'No', headers: { 'Retry-After': '30' } },
+    );
+    await harness.fixture.whenStable();
+    expect(text(page.querySelector('[role="alert"]'))).toContain('Try again in 1 minute.');
+
+    TestBed.inject(Language).current.set('es');
+    await harness.fixture.whenStable();
+
+    expect(text(page.querySelector('[role="alert"]'))).toBe(
+      'Demasiados intentos fallidos. Probá de nuevo en 1 minuto.',
+    );
+    expect(text(page.querySelector('button[type="submit"]'))).toBe('Ingresar');
   });
 });

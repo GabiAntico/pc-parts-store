@@ -1,6 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import { Language } from '../../shared/language/language';
 import { ORDER_ID } from '../checkout/order-testing';
 import { ADMIN_ORDERS_URL } from './admin-api';
 import { configureBackOffice, item, list, openAs, text } from './admin-testing';
@@ -84,5 +85,34 @@ describe('OrdersPage', () => {
     await harness.fixture.whenStable();
 
     expect(text(harness.routeNativeElement)).toContain('There are no orders here.');
+  });
+
+  it('shows the orders in Spanish, with the same addresses for its filters', async () => {
+    TestBed.inject(Language).current.set('es');
+    const harness = await openAs(http, 'admin', '/admin/orders?show=conflict');
+    request().flush(
+      list([
+        item({
+          status: 'partially_refunded',
+          refunded: { amount: 1000000, currency: 'ARS' },
+          conflict: true,
+        }),
+      ]),
+    );
+    await harness.fixture.whenStable();
+    const view = harness.routeNativeElement!;
+
+    expect(text(view.querySelector('h1'))).toBe('Pedidos');
+    expect(text(view)).toContain('1 pedido');
+    const options = [...view.querySelectorAll('option')];
+    expect(options[0].value).toBe('');
+    expect(text(options[0])).toBe('Todos los pedidos');
+    expect(options.at(-1)!.value).toBe('conflict');
+    expect(options.at(-1)!.selected).toBe(true);
+    expect(text(options.at(-1)!)).toBe('Dinero para liberar');
+    const cells = [...view.querySelector('tbody tr')!.children].map(text);
+    expect(cells[1]).toMatch(/^Reembolsado en parte ?Dinero para liberar$/);
+    expect(cells[2]).toMatch(/reembolsados$/);
+    expect(text(view.querySelector('app-admin-shell, nav'))).toContain('Administración');
   });
 });

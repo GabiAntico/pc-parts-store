@@ -17,50 +17,18 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
+import { injectTexts } from '../../shared/language/language';
 import { formatMoney, MoneyPipe, toMajorUnits, toMinorUnits } from '../../shared/money';
 import { pageTitle } from '../../shared/store-title-strategy';
-import { ADMIN_ORDERS_URL, AdminOrder, OrderAction, REFUND_EXISTS } from './admin-api';
+import {
+  ADMIN_ORDERS_URL,
+  AdminOrder,
+  OrderAction,
+  OrderProblem,
+  REFUND_EXISTS,
+} from './admin-api';
+import { ADMIN_TEXTS, Message } from './admin-texts';
 import { StatusBadge } from './status-badge';
-
-/** How each action is offered, confirmed and reported. Each one moves money, so none is done in one click. */
-interface ActionTexts {
-  readonly offer: string;
-  readonly question: string;
-  readonly consequence: string;
-  readonly confirm: string;
-  readonly done: string;
-}
-
-const ACTIONS: Readonly<Record<OrderAction, ActionTexts>> = {
-  ship: {
-    offer: 'Ship',
-    question: 'Ship this order?',
-    consequence: 'The money held on the card is taken.',
-    confirm: 'Ship and take the payment',
-    done: 'The order shipped, and its payment was taken.',
-  },
-  cancel: {
-    offer: 'Cancel order',
-    question: 'Cancel this order?',
-    consequence: 'The money held on the card is released, and the products go back to the stock.',
-    confirm: 'Cancel the order',
-    done: 'The order was cancelled, and its money released.',
-  },
-  refund: {
-    offer: 'Refund',
-    question: 'Refund this order',
-    consequence: 'The money goes back to the card. A refund cannot be undone.',
-    confirm: 'Refund',
-    done: 'The refund was made.',
-  },
-  release: {
-    offer: 'Release the money',
-    question: 'Give this money back?',
-    consequence: 'The payment is voided, or refunded if it was taken. The order stays as it is.',
-    confirm: 'Give the money back',
-    done: 'The money was given back.',
-  },
-};
 
 const primary =
   'rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60';
@@ -73,10 +41,11 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, MoneyPipe, ReactiveFormsModule, RouterLink, StatusBadge],
   template: `
+    @let text = texts();
     <a
       routerLink="/admin/orders"
       class="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300"
-      >← All orders</a
+      >← {{ text.allOrders }}</a
     >
 
     @if (details.hasValue()) {
@@ -87,32 +56,37 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
         <app-status-badge [status]="order.status" />
       </div>
       <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        Placed {{ order.createdAt | date: 'd MMM y, HH:mm' }} · last change
-        {{ current.updatedAt | date: 'd MMM y, HH:mm' }}
+        {{
+          text.dates(
+            (order.createdAt | date: 'd MMM y, HH:mm') ?? '',
+            (current.updatedAt | date: 'd MMM y, HH:mm') ?? ''
+          )
+        }}
       </p>
 
       @if (current.conflictPaymentId) {
         <div
           class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
         >
-          <p class="font-semibold">This order's payment may hold money it should not</p>
+          <p class="font-semibold">{{ text.conflictTitle }}</p>
           <p class="mt-1 text-sm">
-            The order ended without a sale, but the payment service says its payment went through.
-            Check it, then give the money back.
+            {{ text.conflictNote }}
           </p>
         </div>
       }
 
       @if (current.actions.length > 0 || done() || failure()) {
         <section aria-labelledby="actions-heading" class="mt-6 p-6" [class]="card">
-          <h2 #heading id="actions-heading" tabindex="-1" class="sr-only">Actions</h2>
+          <h2 #heading id="actions-heading" tabindex="-1" class="sr-only">
+            {{ text.actionsHeading }}
+          </h2>
           <p
             #doneMessage
             role="status"
             tabindex="-1"
             class="font-medium text-emerald-800 dark:text-emerald-300"
           >
-            {{ done() }}
+            {{ done()?.(text) }}
           </p>
           @if (failure(); as message) {
             <p
@@ -121,20 +95,22 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
               tabindex="-1"
               class="mb-4 font-medium text-red-700 dark:text-red-400"
             >
-              {{ message }}
+              {{ message(text) }}
             </p>
           }
           @if (chosen(); as action) {
             <form (submit)="confirm(action, $event)" [attr.aria-busy]="sending()">
               <h3 #question tabindex="-1" class="text-lg font-semibold">
-                {{ texts[action].question }}
+                {{ text.actions[action].question }}
               </h3>
-              <p class="mt-1 text-zinc-700 dark:text-zinc-300">{{ texts[action].consequence }}</p>
+              <p class="mt-1 text-zinc-700 dark:text-zinc-300">
+                {{ text.actions[action].consequence }}
+              </p>
               @if (action === 'refund') {
                 <div class="mt-4">
-                  <label for="amount" class="font-medium"
-                    >Amount ({{ current.refundable.currency }})</label
-                  >
+                  <label for="amount" class="font-medium">{{
+                    text.amount(current.refundable.currency)
+                  }}</label>
                   <input
                     id="amount"
                     type="number"
@@ -154,16 +130,16 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
                         : 'text-zinc-600 dark:text-zinc-400'
                     "
                   >
-                    {{ amountError() ?? 'Up to ' + (current.refundable | money) + '.' }}
+                    {{ amountError()?.(text) ?? text.upTo(current.refundable | money) }}
                   </p>
                 </div>
               }
               <div class="mt-4 flex flex-wrap gap-3">
                 <button type="submit" [class]="primary" [disabled]="sending()">
-                  {{ sending() ? 'Working…' : texts[action].confirm }}
+                  {{ sending() ? text.working : text.actions[action].confirm }}
                 </button>
                 <button type="button" [class]="plain" [disabled]="sending()" (click)="close()">
-                  Not now
+                  {{ text.notNow }}
                 </button>
               </div>
             </form>
@@ -171,7 +147,7 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
             <div class="flex flex-wrap gap-3" [class.mt-4]="!!done() && current.actions.length > 0">
               @for (action of current.actions; track action; let first = $first) {
                 <button type="button" [class]="first ? primary : plain" (click)="choose(action)">
-                  {{ texts[action].offer }}
+                  {{ text.actions[action].offer }}
                 </button>
               }
             </div>
@@ -181,7 +157,7 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
 
       <div class="mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <section aria-labelledby="products-heading">
-          <h2 id="products-heading" class="text-lg font-semibold">Products</h2>
+          <h2 id="products-heading" class="text-lg font-semibold">{{ text.products }}</h2>
           <ul class="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800" [class]="card">
             @for (line of order.lines; track line.slug) {
               <li class="flex flex-wrap items-baseline justify-between gap-4 p-4">
@@ -197,16 +173,16 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
           </ul>
           <dl class="mt-4 space-y-1 px-4 tabular-nums" data-testid="amounts">
             <div class="flex items-baseline justify-between">
-              <dt>Total</dt>
+              <dt>{{ text.total }}</dt>
               <dd class="text-2xl font-bold">{{ order.total | money }}</dd>
             </div>
             @if (order.refunded.amount > 0) {
               <div class="flex items-baseline justify-between">
-                <dt>Refunded</dt>
+                <dt>{{ text.refunded }}</dt>
                 <dd>{{ order.refunded | money }}</dd>
               </div>
               <div class="flex items-baseline justify-between">
-                <dt>Left to refund</dt>
+                <dt>{{ text.leftToRefund }}</dt>
                 <dd>{{ current.refundable | money }}</dd>
               </div>
             }
@@ -215,12 +191,12 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
 
         <aside class="h-fit space-y-6 p-6 text-sm" [class]="card">
           <div>
-            <h2 class="text-base font-semibold">Customer</h2>
+            <h2 class="text-base font-semibold">{{ text.customer }}</h2>
             <p class="mt-2">{{ order.customer.name }}</p>
             <p class="break-words">{{ order.customer.email }}</p>
           </div>
           <div>
-            <h2 class="text-base font-semibold">Ships to</h2>
+            <h2 class="text-base font-semibold">{{ text.shipsTo }}</h2>
             <address class="mt-2 not-italic">
               {{ order.shippingAddress.line1 }}<br />
               @if (order.shippingAddress.line2) {
@@ -231,14 +207,14 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
             </address>
           </div>
           <div>
-            <h2 class="text-base font-semibold">Payment</h2>
+            <h2 class="text-base font-semibold">{{ text.payment }}</h2>
             @if (order.payment; as payment) {
-              <p class="mt-2">{{ words(payment.status) }}</p>
+              <p class="mt-2">{{ text.paymentCode(payment.status) }}</p>
               @if (payment.reason) {
-                <p>{{ words(payment.reason) }}</p>
+                <p>{{ text.paymentCode(payment.reason) }}</p>
               }
             } @else {
-              <p class="mt-2">No answer yet</p>
+              <p class="mt-2">{{ text.noAnswer }}</p>
             }
             @if (current.conflictPaymentId ?? current.paymentId; as paymentId) {
               <p class="mt-1 font-mono text-xs break-all text-zinc-600 dark:text-zinc-400">
@@ -249,20 +225,20 @@ const card = 'rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 da
         </aside>
       </div>
     } @else if (notFound()) {
-      <h1 class="mt-3 text-3xl font-bold tracking-tight">Order not found</h1>
+      <h1 class="mt-3 text-3xl font-bold tracking-tight">{{ text.notFound }}</h1>
     } @else if (details.error()) {
       <div
         role="alert"
         class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>The order could not be loaded.</p>
+        <p>{{ text.orderFailed }}</p>
         <button type="button" class="mt-2 font-medium underline" (click)="details.reload()">
-          Try again
+          {{ text.tryAgain }}
         </button>
       </div>
     } @else {
       <div
-        aria-label="Loading the order"
+        [attr.aria-label]="text.loadingOrder"
         class="mt-6 h-64 animate-pulse rounded-lg bg-zinc-200 dark:bg-zinc-800"
       ></div>
     }
@@ -276,12 +252,13 @@ export class OrderDetailPage {
   private readonly title = inject(Title);
   private readonly injector = inject(Injector);
 
-  protected readonly texts = ACTIONS;
+  protected readonly texts = injectTexts(ADMIN_TEXTS);
   protected readonly primary = primary;
   protected readonly plain = plain;
   protected readonly card = card;
 
   private readonly url = computed(() => `${ADMIN_ORDERS_URL}/${encodeURIComponent(this.id())}`);
+  /** Asked for in no language: this page shows none of its texts, and asking again would close an open form. */
   protected readonly details = httpResource<AdminOrder>(() => this.url());
 
   protected readonly notFound = computed(() => {
@@ -292,9 +269,9 @@ export class OrderDetailPage {
   /** The action being confirmed. */
   protected readonly chosen = signal<OrderAction | undefined>(undefined);
   protected readonly sending = signal(false);
-  protected readonly done = signal('');
-  protected readonly failure = signal<string | undefined>(undefined);
-  protected readonly amountError = signal<string | undefined>(undefined);
+  protected readonly done = signal<Message | undefined>(undefined);
+  protected readonly failure = signal<Message | undefined>(undefined);
+  protected readonly amountError = signal<Message | undefined>(undefined);
   protected readonly amount = new FormControl<number | null>(null);
 
   /**
@@ -310,8 +287,9 @@ export class OrderDetailPage {
 
   constructor() {
     effect(() => {
-      const order = this.details.hasValue() ? this.details.value().order.number : 'Order';
-      this.title.setTitle(pageTitle(`${order}, back office`));
+      const text = this.texts();
+      const order = this.details.hasValue() ? this.details.value().order.number : text.order;
+      this.title.setTitle(pageTitle(text.orderTitle(order)));
     });
   }
 
@@ -320,7 +298,7 @@ export class OrderDetailPage {
       this.amount.setValue(toMajorUnits(this.details.value().refundable));
     }
     this.chosen.set(action);
-    this.done.set('');
+    this.done.set(undefined);
     this.failure.set(undefined);
     this.amountError.set(undefined);
     this.focus(this.question);
@@ -351,7 +329,7 @@ export class OrderDetailPage {
         this.details.set(after);
         this.sending.set(false);
         this.chosen.set(undefined);
-        this.done.set(ACTIONS[action].done);
+        this.done.set((text) => text.actions[action].done);
         this.focus(this.doneMessage);
       },
       error: (error: HttpErrorResponse) => {
@@ -369,9 +347,8 @@ export class OrderDetailPage {
     const amount = toMinorUnits(this.amount.value ?? 0, refundable.currency);
     if (amount === undefined || amount <= 0 || amount > refundable.amount) {
       const least = formatMoney({ amount: 1, currency: refundable.currency });
-      this.amountError.set(
-        `Enter an amount from ${least} to ${formatMoney(refundable)}, to the cent.`,
-      );
+      const most = formatMoney(refundable);
+      this.amountError.set((text) => text.amountError(least, most));
       return undefined;
     }
     this.amountError.set(undefined);
@@ -379,18 +356,18 @@ export class OrderDetailPage {
   }
 
   private refused(error: HttpErrorResponse): void {
-    const problem = error.error as { code?: string; detail?: string } | null;
+    const code = (error.error as { code?: string } | null)?.code;
     if (error.status === 409) {
       // The order is not as the page shows it: another tab, or its payment moved on.
-      if (problem?.code === REFUND_EXISTS) {
+      if (code === REFUND_EXISTS) {
         this.refundId = crypto.randomUUID();
       }
       this.chosen.set(undefined);
       this.details.reload();
     }
     this.failure.set(
-      (problem?.code?.startsWith('order.') && problem.detail) ||
-        'The store could not be reached. Try again: it is never done twice.',
+      (text) =>
+        text.problems[code as OrderProblem] ?? (code ? text.otherProblem : text.unreachable),
     );
     this.focus(this.failureMessage);
   }
@@ -398,11 +375,5 @@ export class OrderDetailPage {
   /** The button that was pressed is gone: the focus goes to what took its place, which screen readers read out. */
   private focus(element: () => ElementRef<HTMLElement> | undefined): void {
     afterNextRender(() => element()?.nativeElement.focus(), { injector: this.injector });
-  }
-
-  /** A code of the orchestrator as words: insufficient_funds is "Insufficient funds". */
-  protected words(code: string): string {
-    const text = code.replaceAll('_', ' ');
-    return text.charAt(0).toUpperCase() + text.slice(1);
   }
 }

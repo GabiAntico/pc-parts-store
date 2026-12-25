@@ -2,8 +2,10 @@ import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { injectTexts } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { ADMIN_ORDERS_URL, FILTERS, isFilter, OrderList } from './admin-api';
+import { ADMIN_TEXTS } from './admin-texts';
 import { StatusBadge } from './status-badge';
 
 const pageLink =
@@ -15,26 +17,26 @@ const pageLink =
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, MoneyPipe, RouterLink, StatusBadge],
   template: `
+    @let text = texts();
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight">Orders</h1>
+        <h1 class="text-3xl font-bold tracking-tight">{{ text.orders }}</h1>
         @if (orders.hasValue()) {
           <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {{ orders.value().totalItems }}
-            {{ orders.value().totalItems === 1 ? 'order' : 'orders' }}
+            {{ text.orderCount(orders.value().totalItems) }}
           </p>
         }
       </div>
       <label class="flex items-center gap-2 text-sm">
-        <span class="text-zinc-600 dark:text-zinc-400">Show</span>
+        <span class="text-zinc-600 dark:text-zinc-400">{{ text.show }}</span>
         <select
           class="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
           (change)="filterBy($any($event.target).value)"
         >
-          <option value="" [selected]="!filter()">All orders</option>
-          @for (option of filters; track option.value) {
-            <option [value]="option.value" [selected]="option.value === filter()">
-              {{ option.label }}
+          <option value="" [selected]="!filter()">{{ text.allOrders }}</option>
+          @for (option of filters; track option) {
+            <option [value]="option" [selected]="option === filter()">
+              {{ option === 'conflict' ? text.conflict : text.statuses[option] }}
             </option>
           }
         </select>
@@ -46,15 +48,15 @@ const pageLink =
         role="alert"
         class="mt-8 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>The orders could not be loaded.</p>
+        <p>{{ text.listFailed }}</p>
         <button type="button" class="mt-2 font-medium underline" (click)="orders.reload()">
-          Try again
+          {{ text.tryAgain }}
         </button>
       </div>
     } @else if (orders.hasValue()) {
       @let result = orders.value();
       @if (result.items.length === 0) {
-        <p class="mt-8 text-zinc-600 dark:text-zinc-400">There are no orders here.</p>
+        <p class="mt-8 text-zinc-600 dark:text-zinc-400">{{ text.noOrders }}</p>
       } @else {
         <div
           class="mt-6 overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
@@ -64,12 +66,12 @@ const pageLink =
               class="border-b border-zinc-200 text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
             >
               <tr>
-                <th scope="col" class="px-4 py-3 font-medium">Order</th>
-                <th scope="col" class="px-4 py-3 font-medium">Status</th>
-                <th scope="col" class="px-4 py-3 text-right font-medium">Total</th>
-                <th scope="col" class="px-4 py-3 font-medium">Customer</th>
-                <th scope="col" class="px-4 py-3 text-right font-medium">Units</th>
-                <th scope="col" class="px-4 py-3 font-medium">Placed</th>
+                <th scope="col" class="px-4 py-3 font-medium">{{ text.order }}</th>
+                <th scope="col" class="px-4 py-3 font-medium">{{ text.status }}</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">{{ text.total }}</th>
+                <th scope="col" class="px-4 py-3 font-medium">{{ text.customer }}</th>
+                <th scope="col" class="px-4 py-3 text-right font-medium">{{ text.units }}</th>
+                <th scope="col" class="px-4 py-3 font-medium">{{ text.placed }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -85,17 +87,17 @@ const pageLink =
                   <td class="px-4 py-3">
                     <app-status-badge [status]="item.status" />
                     @if (item.conflict) {
-                      <span class="mt-1 block font-semibold text-red-700 dark:text-red-400"
-                        >Money to release</span
-                      >
+                      <span class="mt-1 block font-semibold text-red-700 dark:text-red-400">{{
+                        text.conflict
+                      }}</span>
                     }
                   </td>
                   <td class="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                     {{ item.total | money }}
                     @if (item.refunded.amount > 0) {
-                      <span class="block text-zinc-600 dark:text-zinc-400"
-                        >{{ item.refunded | money }} refunded</span
-                      >
+                      <span class="block text-zinc-600 dark:text-zinc-400">{{
+                        text.amountRefunded(item.refunded | money)
+                      }}</span>
                     }
                   </td>
                   <td class="px-4 py-3">{{ item.customerName }}</td>
@@ -112,7 +114,10 @@ const pageLink =
         </div>
       }
       @if (result.totalPages > 1) {
-        <nav aria-label="Pages" class="mt-6 flex items-center justify-between gap-4 text-sm">
+        <nav
+          [attr.aria-label]="text.pages"
+          class="mt-6 flex items-center justify-between gap-4 text-sm"
+        >
           @if (pageNumber() > 1) {
             <a
               routerLink="/admin/orders"
@@ -120,14 +125,14 @@ const pageLink =
               queryParamsHandling="merge"
               rel="prev"
               [class]="pageLink"
-              >Previous</a
+              >{{ text.previous }}</a
             >
           } @else {
             <span></span>
           }
-          <span class="text-zinc-600 dark:text-zinc-400"
-            >Page {{ pageNumber() }} of {{ result.totalPages }}</span
-          >
+          <span class="text-zinc-600 dark:text-zinc-400">{{
+            text.pageOf(pageNumber(), result.totalPages)
+          }}</span>
           @if (pageNumber() < result.totalPages) {
             <a
               routerLink="/admin/orders"
@@ -135,7 +140,7 @@ const pageLink =
               queryParamsHandling="merge"
               rel="next"
               [class]="pageLink"
-              >Next</a
+              >{{ text.next }}</a
             >
           } @else {
             <span></span>
@@ -144,7 +149,7 @@ const pageLink =
       }
     } @else {
       <div
-        aria-label="Loading the orders"
+        [attr.aria-label]="text.loadingList"
         class="mt-6 h-64 animate-pulse rounded-lg bg-zinc-200 dark:bg-zinc-800"
       ></div>
     }
@@ -157,6 +162,7 @@ export class OrdersPage {
 
   private readonly router = inject(Router);
 
+  protected readonly texts = injectTexts(ADMIN_TEXTS);
   protected readonly filters = FILTERS;
   protected readonly pageLink = pageLink;
 
