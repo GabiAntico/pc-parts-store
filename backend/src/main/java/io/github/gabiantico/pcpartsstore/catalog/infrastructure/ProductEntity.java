@@ -1,6 +1,7 @@
 package io.github.gabiantico.pcpartsstore.catalog.infrastructure;
 
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import io.github.gabiantico.pcpartsstore.shared.domain.LocalizedText;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.ElementCollection;
@@ -31,6 +32,7 @@ class ProductEntity {
     private String name;
     private String brand;
     private String description;
+    private String descriptionEs;
 
     @ElementCollection
     @CollectionTable(name = "product_specs", joinColumns = @JoinColumn(name = "product_id"))
@@ -50,7 +52,7 @@ class ProductEntity {
                 category.toDomain(),
                 name,
                 brand,
-                description,
+                new LocalizedText(description, descriptionEs),
                 specs.stream().map(ProductSpecEmbeddable::toDomain).toList(),
                 new Money(priceAmount, priceCurrency),
                 stock);

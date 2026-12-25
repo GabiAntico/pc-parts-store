@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.order.application.BackOfficeOrderPage;
 import io.github.gabiantico.pcpartsstore.order.application.BackOfficeOrders;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderLine;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderStatus;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.github.gabiantico.pcpartsstore.shared.web.MoneyResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -64,8 +65,8 @@ class BackOfficeOrderController {
     @Operation(
             summary = "One order, and what can be done with it",
             description = "Unknown ids are 404 order.not_found.")
-    BackOfficeOrderResponse order(@PathVariable UUID id) {
-        return BackOfficeOrderResponse.from(orders.order(id));
+    BackOfficeOrderResponse order(@PathVariable UUID id, Language language) {
+        return BackOfficeOrderResponse.from(orders.order(id), language);
     }
 
     @PostMapping("/{id}/ship")
@@ -76,8 +77,8 @@ class BackOfficeOrderController {
                             + " 409 order.cannot_ship; a payment that cannot be captured any more, 409"
                             + " order.payment_rejected. 503 order.payment_unavailable when the orchestrator did not confirm"
                             + " it: send it again.")
-    BackOfficeOrderResponse ship(@PathVariable UUID id) {
-        return BackOfficeOrderResponse.from(orders.ship(id));
+    BackOfficeOrderResponse ship(@PathVariable UUID id, Language language) {
+        return BackOfficeOrderResponse.from(orders.ship(id), language);
     }
 
     @PostMapping("/{id}/cancel")
@@ -87,8 +88,8 @@ class BackOfficeOrderController {
                     "Voids the payment. An order already cancelled answers 200, as it is. One that is not paid, or"
                             + " already shipped, is 409 order.cannot_cancel. 503 order.payment_unavailable when the"
                             + " orchestrator did not confirm it: send it again.")
-    BackOfficeOrderResponse cancel(@PathVariable UUID id) {
-        return BackOfficeOrderResponse.from(orders.cancel(id));
+    BackOfficeOrderResponse cancel(@PathVariable UUID id, Language language) {
+        return BackOfficeOrderResponse.from(orders.cancel(id), language);
     }
 
     @PutMapping("/{id}/refunds/{refundId}")
@@ -99,8 +100,11 @@ class BackOfficeOrderController {
                     + " left is 409 order.refund_too_large; an order that has not shipped, 409 order.cannot_refund."
                     + " 503 order.payment_unavailable when the orchestrator did not confirm it: send it again.")
     BackOfficeOrderResponse refund(
-            @PathVariable UUID id, @PathVariable UUID refundId, @Valid @RequestBody RefundRequest refund) {
-        return BackOfficeOrderResponse.from(orders.refund(id, refundId, refund.amount()));
+            @PathVariable UUID id,
+            @PathVariable UUID refundId,
+            @Valid @RequestBody RefundRequest refund,
+            Language language) {
+        return BackOfficeOrderResponse.from(orders.refund(id, refundId, refund.amount()), language);
     }
 
     @PostMapping("/{id}/release")
@@ -111,8 +115,8 @@ class BackOfficeOrderController {
                     + " released it answers 200, as it is. With nothing to release it is 409"
                     + " order.nothing_to_release. 503 order.payment_unavailable when the orchestrator did not"
                     + " confirm it: send it again.")
-    BackOfficeOrderResponse release(@PathVariable UUID id) {
-        return BackOfficeOrderResponse.from(orders.release(id));
+    BackOfficeOrderResponse release(@PathVariable UUID id, Language language) {
+        return BackOfficeOrderResponse.from(orders.release(id), language);
     }
 
     /** @param amount in minor units of the order's currency */
@@ -172,10 +176,10 @@ class BackOfficeOrderController {
             UUID conflictPaymentId,
             List<String> actions,
             Instant updatedAt) {
-        static BackOfficeOrderResponse from(BackOfficeOrder item) {
+        static BackOfficeOrderResponse from(BackOfficeOrder item, Language language) {
             var order = item.order();
             return new BackOfficeOrderResponse(
-                    OrderResponse.from(order),
+                    OrderResponse.from(order, language),
                     order.paymentId().orElse(null),
                     MoneyResponse.from(order.refundable()),
                     item.conflict().orElse(null),

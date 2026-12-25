@@ -1,17 +1,21 @@
 package io.github.gabiantico.pcpartsstore.catalog.domain;
 
+import io.github.gabiantico.pcpartsstore.shared.domain.LocalizedText;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.util.List;
 import java.util.UUID;
 
-/** Something the store sells, with its price and the units in stock (docs/PRODUCT.md). */
+/**
+ * Something the store sells, with its price and the units in stock (docs/PRODUCT.md). Its name is the maker's, the
+ * same in every language.
+ */
 public record Product(
         UUID id,
         String slug,
         Category category,
         String name,
         String brand,
-        String description,
+        LocalizedText description,
         List<ProductSpec> specs,
         Money price,
         int stock) {

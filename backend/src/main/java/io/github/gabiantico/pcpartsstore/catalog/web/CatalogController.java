@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.catalog.application.ProductSort;
 import io.github.gabiantico.pcpartsstore.catalog.web.CatalogResponses.CategoryResponse;
 import io.github.gabiantico.pcpartsstore.catalog.web.CatalogResponses.ProductPageResponse;
 import io.github.gabiantico.pcpartsstore.catalog.web.CatalogResponses.ProductResponse;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
@@ -30,8 +31,10 @@ class CatalogController {
 
     @GetMapping("/categories")
     @Operation(summary = "Every category, in the store's order")
-    List<CategoryResponse> categories() {
-        return catalog.categories().stream().map(CategoryResponse::from).toList();
+    List<CategoryResponse> categories(Language language) {
+        return catalog.categories().stream()
+                .map(category -> CategoryResponse.from(category, language))
+                .toList();
     }
 
     @GetMapping("/products")
@@ -42,16 +45,17 @@ class CatalogController {
             @RequestParam(required = false) String category,
             @RequestParam(defaultValue = "brand") @Pattern(regexp = "brand|price-asc|price-desc") String sort,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "12") @Min(1) @Max(CatalogService.MAX_PAGE_SIZE) int size) {
-        return ProductPageResponse.from(catalog.products(category, sortFrom(sort), page, size));
+            @RequestParam(defaultValue = "12") @Min(1) @Max(CatalogService.MAX_PAGE_SIZE) int size,
+            Language language) {
+        return ProductPageResponse.from(catalog.products(category, sortFrom(sort), page, size), language);
     }
 
     @GetMapping("/products/{slug}")
     @Operation(
             summary = "One product, with all its specifications",
             description = "An unknown product gets 404 (catalog.product_not_found).")
-    ProductResponse product(@PathVariable String slug) {
-        return ProductResponse.from(catalog.product(slug));
+    ProductResponse product(@PathVariable String slug, Language language) {
+        return ProductResponse.from(catalog.product(slug), language);
     }
 
     private static ProductSort sortFrom(String parameter) {

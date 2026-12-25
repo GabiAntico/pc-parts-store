@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
+import io.github.gabiantico.pcpartsstore.shared.domain.LocalizedText;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +14,19 @@ import org.junit.jupiter.api.Test;
 
 class CartQuoteTests {
 
-    private static final Category CPUS = new Category("processors", "Processors");
+    private static final Category CPUS = new Category("processors", new LocalizedText("Processors", "Procesadores"));
 
     private static Product product(String slug, long price, int stock) {
         return new Product(
-                UUID.randomUUID(), slug, CPUS, slug, "Brand", "A product.", List.of(), new Money(price, "ARS"), stock);
+                UUID.randomUUID(),
+                slug,
+                CPUS,
+                slug,
+                "Brand",
+                new LocalizedText("A product.", "Un producto."),
+                List.of(),
+                new Money(price, "ARS"),
+                stock);
     }
 
     private static final Map<String, Product> CATALOG = Map.of(

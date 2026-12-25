@@ -4,6 +4,7 @@ import io.github.gabiantico.pcpartsstore.catalog.application.ProductPage;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
 import io.github.gabiantico.pcpartsstore.catalog.domain.ProductSpec;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.github.gabiantico.pcpartsstore.shared.web.MoneyResponse;
 import java.util.List;
 
@@ -16,14 +17,14 @@ final class CatalogResponses {
     private CatalogResponses() {}
 
     record CategoryResponse(String slug, String name) {
-        static CategoryResponse from(Category category) {
-            return new CategoryResponse(category.slug(), category.name());
+        static CategoryResponse from(Category category, Language language) {
+            return new CategoryResponse(category.slug(), category.name().in(language));
         }
     }
 
     record SpecResponse(String name, String value) {
-        static SpecResponse from(ProductSpec spec) {
-            return new SpecResponse(spec.name(), spec.value());
+        static SpecResponse from(ProductSpec spec, Language language) {
+            return new SpecResponse(spec.name().in(language), spec.value().in(language));
         }
     }
 
@@ -36,17 +37,17 @@ final class CatalogResponses {
             MoneyResponse price,
             int stock,
             List<SpecResponse> highlights) {
-        static ProductSummaryResponse from(Product product) {
+        static ProductSummaryResponse from(Product product, Language language) {
             return new ProductSummaryResponse(
                     product.slug(),
                     product.name(),
                     product.brand(),
-                    CategoryResponse.from(product.category()),
+                    CategoryResponse.from(product.category(), language),
                     MoneyResponse.from(product.price()),
                     product.stock(),
                     product.specs().stream()
                             .limit(HIGHLIGHTS)
-                            .map(SpecResponse::from)
+                            .map(spec -> SpecResponse.from(spec, language))
                             .toList());
         }
     }
@@ -60,25 +61,29 @@ final class CatalogResponses {
             MoneyResponse price,
             int stock,
             List<SpecResponse> specs) {
-        static ProductResponse from(Product product) {
+        static ProductResponse from(Product product, Language language) {
             return new ProductResponse(
                     product.slug(),
                     product.name(),
                     product.brand(),
-                    CategoryResponse.from(product.category()),
-                    product.description(),
+                    CategoryResponse.from(product.category(), language),
+                    product.description().in(language),
                     MoneyResponse.from(product.price()),
                     product.stock(),
-                    product.specs().stream().map(SpecResponse::from).toList());
+                    product.specs().stream()
+                            .map(spec -> SpecResponse.from(spec, language))
+                            .toList());
         }
     }
 
     /** {@code page} counts from 0. */
     record ProductPageResponse(
             List<ProductSummaryResponse> items, int page, int size, long totalItems, int totalPages) {
-        static ProductPageResponse from(ProductPage page) {
+        static ProductPageResponse from(ProductPage page, Language language) {
             return new ProductPageResponse(
-                    page.items().stream().map(ProductSummaryResponse::from).toList(),
+                    page.items().stream()
+                            .map(product -> ProductSummaryResponse.from(product, language))
+                            .toList(),
                     page.page(),
                     page.size(),
                     page.totalItems(),

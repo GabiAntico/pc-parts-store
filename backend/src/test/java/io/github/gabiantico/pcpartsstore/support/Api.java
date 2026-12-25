@@ -28,6 +28,11 @@ public class Api {
                 .GET());
     }
 
+    /** As a browser set to these languages, such as {@code es-AR,es;q=0.9}. */
+    public Response get(String path, String acceptLanguage) {
+        return request("GET", path, null, Map.of("Accept-Language", acceptLanguage));
+    }
+
     /** Puts {@code json} as the body. */
     public Response put(String path, String json) {
         return send(HttpRequest.newBuilder(uri(path))

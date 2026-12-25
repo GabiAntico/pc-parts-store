@@ -351,5 +351,13 @@ class CheckoutApiTests {
                         "approved", "insufficient-funds", "card-blocked", "processor-down", "failover", "timeout");
         assertThat(response.<String>json("$[0].label")).isEqualTo("Approved");
         assertThat(response.body()).doesNotContain("tok_");
+        assertThat(api.get("/api/v1/test-cards", "es").<List<String>>json("$[*].label"))
+                .containsExactly(
+                        "Aprobada",
+                        "Fondos insuficientes",
+                        "Tarjeta bloqueada",
+                        "Procesador caído",
+                        "Cambio de procesador",
+                        "Sin respuesta");
     }
 }

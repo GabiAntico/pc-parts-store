@@ -3,6 +3,7 @@ package io.github.gabiantico.pcpartsstore.order.web;
 import io.github.gabiantico.pcpartsstore.order.domain.Order;
 import io.github.gabiantico.pcpartsstore.order.domain.OrderLine;
 import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.github.gabiantico.pcpartsstore.shared.web.MoneyResponse;
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +34,7 @@ record OrderResponse(
 
     static final String REFUSED = "refused";
 
-    static OrderResponse from(Order order) {
+    static OrderResponse from(Order order, Language language) {
         var reason = order.paymentStatusReason().orElse(null);
         var payment = order.paymentStatus()
                 .map(status -> new PaymentResponse(snake(status.name()), reason))
@@ -54,7 +55,8 @@ record OrderResponse(
                 MoneyResponse.from(order.total()),
                 MoneyResponse.from(order.refunded()),
                 TestCard.byToken(order.paymentMethodToken())
-                        .map(card -> new TestCardResponse(card.id(), card.label()))
+                        .map(card ->
+                                new TestCardResponse(card.id(), card.label().in(language)))
                         .orElse(null),
                 payment,
                 order.createdAt());

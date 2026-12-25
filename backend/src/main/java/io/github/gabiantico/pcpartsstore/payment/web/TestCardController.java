@@ -1,6 +1,7 @@
 package io.github.gabiantico.pcpartsstore.payment.web;
 
 import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Arrays;
@@ -18,13 +19,16 @@ class TestCardController {
     @Operation(
             summary = "The test cards a customer can pay with",
             description = "Each one is a test token of the payment orchestrator: there are no real cards here.")
-    List<TestCardResponse> testCards() {
-        return Arrays.stream(TestCard.values()).map(TestCardResponse::from).toList();
+    List<TestCardResponse> testCards(Language language) {
+        return Arrays.stream(TestCard.values())
+                .map(card -> TestCardResponse.from(card, language))
+                .toList();
     }
 
     record TestCardResponse(String id, String label, String description) {
-        static TestCardResponse from(TestCard card) {
-            return new TestCardResponse(card.id(), card.label(), card.description());
+        static TestCardResponse from(TestCard card, Language language) {
+            return new TestCardResponse(
+                    card.id(), card.label().in(language), card.description().in(language));
         }
     }
 }
