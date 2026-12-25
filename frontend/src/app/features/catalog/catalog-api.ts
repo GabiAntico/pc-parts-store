@@ -42,24 +42,12 @@ export interface ProductPage {
   readonly totalPages: number;
 }
 
-export const SORTS = [
-  { value: 'brand', label: 'Brand' },
-  { value: 'price-asc', label: 'Price: low to high' },
-  { value: 'price-desc', label: 'Price: high to low' },
-] as const;
+export const SORTS = ['brand', 'price-asc', 'price-desc'] as const;
 
-export type Sort = (typeof SORTS)[number]['value'];
+export type Sort = (typeof SORTS)[number];
 
 export const PAGE_SIZE = 12;
 
 export function isSort(value: string | undefined): value is Sort {
-  return SORTS.some((sort) => sort.value === value);
-}
-
-/** What the stock tells a customer: few units left is worth knowing before checkout. */
-export function stockLabel(stock: number): string {
-  if (stock <= 0) {
-    return 'Out of stock';
-  }
-  return stock <= 3 ? `Only ${stock} left` : 'In stock';
+  return SORTS.some((sort) => sort === value);
 }

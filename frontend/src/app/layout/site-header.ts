@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { Cart } from '../features/cart/cart';
 import { ThemeToggle } from '../shared/theme/theme-toggle';
+import { injectTexts } from '../shared/language/language';
 import { STORE_NAME } from '../shared/store-title-strategy';
+import { LAYOUT_TEXTS } from './layout-texts';
 
 @Component({
   selector: 'app-site-header',
@@ -31,7 +33,7 @@ import { STORE_NAME } from '../shared/store-title-strategy';
           </svg>
           <span class="sr-only sm:not-sr-only">{{ storeName }}</span>
         </a>
-        <nav aria-label="Store">
+        <nav [attr.aria-label]="texts().store">
           <a
             routerLink="/"
             routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
@@ -53,14 +55,14 @@ import { STORE_NAME } from '../shared/store-title-strategy';
               <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
               <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
             </svg>
-            Catalog
+            {{ texts().catalog }}
           </a>
         </nav>
         <div class="ml-auto flex items-center gap-2">
           <a
             routerLink="/cart"
             class="relative rounded-md p-2 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            [attr.aria-label]="cartLabel()"
+            [attr.aria-label]="texts().cart(cart.count())"
           >
             <svg
               aria-hidden="true"
@@ -100,11 +102,7 @@ export class SiteHeader {
     fragment: 'ignored',
     matrixParams: 'ignored',
   };
+  protected readonly texts = injectTexts(LAYOUT_TEXTS);
   protected readonly storeName = STORE_NAME;
   protected readonly cart = inject(Cart);
-
-  protected readonly cartLabel = computed(() => {
-    const count = this.cart.count();
-    return count === 0 ? 'Cart, empty' : `Cart, ${count} ${count === 1 ? 'item' : 'items'}`;
-  });
 }

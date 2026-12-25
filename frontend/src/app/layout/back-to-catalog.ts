@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
+import { injectTexts } from '../shared/language/language';
+import { LAYOUT_TEXTS } from './layout-texts';
 
 /**
  * The way back to the catalog, on top of every other page (D-028). It returns to the list as the customer left
@@ -29,13 +31,14 @@ import { filter } from 'rxjs';
         >
           <path d="M19 12H5M11 6l-6 6 6 6" />
         </svg>
-        Back to the catalog
+        {{ texts().backToCatalog }}
       </a>
     }
   `,
 })
 export class BackToCatalog {
   private readonly router = inject(Router);
+  protected readonly texts = injectTexts(LAYOUT_TEXTS);
 
   /** The last list the customer saw; the whole catalog, for whoever arrived straight at another page. */
   private readonly lastList = signal('/');

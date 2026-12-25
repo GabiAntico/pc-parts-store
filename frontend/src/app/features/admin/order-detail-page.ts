@@ -310,9 +310,8 @@ export class OrderDetailPage {
 
   constructor() {
     effect(() => {
-      if (this.details.hasValue()) {
-        this.title.setTitle(pageTitle(`${this.details.value().order.number}, back office`));
-      }
+      const order = this.details.hasValue() ? this.details.value().order.number : 'Order';
+      this.title.setTitle(pageTitle(`${order}, back office`));
     });
   }
 

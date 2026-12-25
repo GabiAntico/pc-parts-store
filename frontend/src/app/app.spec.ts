@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
 import { Cart } from './features/cart/cart';
+import { Language } from './shared/language/language';
 import { StoreTitleStrategy } from './shared/store-title-strategy';
 
 describe('App', () => {
@@ -91,5 +92,32 @@ describe('App', () => {
       'Page not found',
     );
     expect(TestBed.inject(Title).getTitle()).toBe('Page not found · PC Parts Store');
+  });
+
+  it('says everything around the page in Spanish, and its title', async () => {
+    localStorage.clear();
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/cart');
+    await fixture.whenStable();
+    expect(TestBed.inject(Title).getTitle()).toBe('Cart · PC Parts Store');
+
+    TestBed.inject(Language).current.set('es');
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(TestBed.inject(Title).getTitle()).toBe('Carrito · PC Parts Store');
+    expect(page.querySelector('a[href="#main"]')?.textContent).toBe('Ir al contenido');
+    expect(page.querySelector('header nav')?.textContent?.trim()).toBe('Catálogo');
+    expect(page.querySelector('header a[href="/cart"]')?.getAttribute('aria-label')).toBe(
+      'Carrito, vacío',
+    );
+    expect(page.querySelector('app-back-to-catalog')?.textContent?.trim()).toBe(
+      'Volver al catálogo',
+    );
+    expect(page.querySelector('app-theme-toggle button')?.getAttribute('aria-label')).toBe(
+      'Tema: el del sistema. Cambiar tema',
+    );
+    expect(page.querySelector('h1')?.textContent).toBe('Tu carrito');
+    expect(page.querySelector('footer')?.textContent).toContain('en modo de prueba');
   });
 });

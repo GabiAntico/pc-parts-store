@@ -408,8 +408,13 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **A text is a `LocalizedText`,** which cannot be built with a language missing. The domain carries both texts and the web layer picks one, so the use cases know nothing about languages.
   - **The catalog keeps each language in a column** (`name` and `name_es`), both `NOT NULL`: the database itself refuses a product without its Spanish text, and a page of products runs the same three queries.
   - **Problem details stay in English,** because they are for developers. The pages explain an error from its `code`.
+  - **The pages' texts are typed dictionaries,** one per feature, next to its pages (`cart-texts.ts`). `defineTexts` takes the English and the Spanish ones, and the build fails when a text is missing in either. A text with a number or a name is a function, so each language orders and counts its own way. A page reads them through a signal (`injectTexts`), so changing the language changes the page on screen, with whatever was typed in it, and each dictionary travels with its lazy page.
+  - **The requests whose answer has texts carry `Language.headers()`.** In an `httpResource` that is also what makes it ask again when the language changes. A cart's prices have no texts, and are not asked for again.
+  - **A route's `title` is a key** of the titles both languages have. A page whose title comes from data has none there and sets its own, always, so the two never write over each other.
   - **Technical values keep their decimal point** ("4.7 GHz"), as the makers write them; only words are translated.
 - **Rejected alternatives:**
   - **A translations table, with a row per text and language:** a new language would need no new columns, but nothing would refuse a missing row, and every list would need another join. Two languages are what the store needs.
   - **`?lang=es` or addresses under `/es`:** each page would have two addresses, and an order's address, which is its key (D-019), would have to be the same order in both.
+  - **Angular's own i18n (`@angular/localize`):** it builds one application per language, so changing it loads the store again at another address, and loses what was typed in the checkout.
+  - **ngx-translate or Transloco:** the texts are looked up by strings, so a missing or misspelled one shows only when someone opens that page. Two languages and typed objects need no library.
   - **Translating the catalog in the browser:** its texts would live away from the products, and a new product would show in English until the next deploy of the frontend.

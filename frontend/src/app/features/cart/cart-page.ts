@@ -1,24 +1,27 @@
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { injectTexts } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { Cart, MAX_QUANTITY } from './cart';
 import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
+import { CART_TEXTS } from './cart-texts';
 
 @Component({
   selector: 'app-cart-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, MoneyPipe],
   template: `
-    <h1 class="text-3xl font-bold tracking-tight">Your cart</h1>
+    @let text = texts();
+    <h1 class="text-3xl font-bold tracking-tight">{{ text.title }}</h1>
 
     @if (cart.lines().length === 0) {
       <section class="mt-6 max-w-xl">
-        <p class="text-zinc-600 dark:text-zinc-400">Your cart is empty.</p>
+        <p class="text-zinc-600 dark:text-zinc-400">{{ text.empty }}</p>
         <a
           routerLink="/"
           class="mt-6 inline-block rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
-          >Browse the catalog</a
+          >{{ text.browse }}</a
         >
       </section>
     } @else if (quote.error()) {
@@ -28,15 +31,15 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
       >
         @if (rejected()) {
           <p>
-            Your cart could not be read: it may have been saved by an older version of the store.
+            {{ text.unreadable }}
           </p>
           <button type="button" class="mt-2 font-medium underline" (click)="cart.clear()">
-            Empty the cart
+            {{ text.emptyIt }}
           </button>
         } @else {
-          <p>The cart's prices could not be loaded.</p>
+          <p>{{ text.pricesFailed }}</p>
           <button type="button" class="mt-2 font-medium underline" (click)="quote.reload()">
-            Try again
+            {{ text.tryAgain }}
           </button>
         }
       </div>
@@ -47,7 +50,7 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
         [class.opacity-60]="quote.isLoading()"
       >
         <ul
-          aria-label="Products in your cart"
+          [attr.aria-label]="text.products"
           class="divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900"
         >
           @for (line of lines(); track line.slug) {
@@ -66,7 +69,7 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
                     >{{ product.name }}</a
                   >
                   <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                    {{ product.price | money }} each
+                    {{ product.price | money }} {{ text.each }}
                   </p>
                 } @else {
                   <p class="font-semibold">{{ line.slug }}</p>
@@ -74,17 +77,17 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
                 @switch (line.status) {
                   @case ('not_enough_stock') {
                     <p class="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">
-                      Only {{ line.product?.stock }} left: lower the quantity to buy it.
+                      {{ text.onlyLeft(line.product?.stock ?? 0) }}
                     </p>
                   }
                   @case ('out_of_stock') {
                     <p class="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">
-                      Out of stock: remove it to check out.
+                      {{ text.outOfStock }}
                     </p>
                   }
                   @case ('not_found') {
                     <p class="mt-2 text-sm font-medium text-amber-700 dark:text-amber-400">
-                      No longer sold: remove it to check out.
+                      {{ text.noLongerSold }}
                     </p>
                   }
                 }
@@ -92,9 +95,9 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
 
               <div class="flex items-center gap-3">
                 @if (line.product && line.product.stock > 0) {
-                  <label class="sr-only" [for]="'quantity-' + line.slug"
-                    >Quantity of {{ name }}</label
-                  >
+                  <label class="sr-only" [for]="'quantity-' + line.slug">{{
+                    text.quantityOf(name)
+                  }}</label>
                   <select
                     [id]="'quantity-' + line.slug"
                     class="rounded-md border border-zinc-300 bg-white px-2 py-1.5 dark:border-zinc-700 dark:bg-zinc-900"
@@ -110,10 +113,10 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
                 <button
                   type="button"
                   class="text-sm font-medium text-zinc-600 underline hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                  [attr.aria-label]="'Remove ' + name"
+                  [attr.aria-label]="text.removeProduct(name)"
                   (click)="cart.remove(line.slug)"
                 >
-                  Remove
+                  {{ text.remove }}
                 </button>
               </div>
 
@@ -121,9 +124,9 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
                 @if (line.total; as total) {
                   {{ total | money }}
                 } @else {
-                  <span class="text-sm font-normal text-zinc-500 dark:text-zinc-400"
-                    >Not included</span
-                  >
+                  <span class="text-sm font-normal text-zinc-500 dark:text-zinc-400">{{
+                    text.notIncluded
+                  }}</span>
                 }
               </p>
             </li>
@@ -134,34 +137,34 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
           aria-labelledby="summary-heading"
           class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-22 dark:border-zinc-800 dark:bg-zinc-900"
         >
-          <h2 id="summary-heading" class="text-lg font-semibold">Summary</h2>
+          <h2 id="summary-heading" class="text-lg font-semibold">{{ text.summary }}</h2>
           <p class="mt-4 flex justify-between text-sm text-zinc-600 dark:text-zinc-400">
-            <span>{{ current.itemCount }} {{ current.itemCount === 1 ? 'item' : 'items' }}</span>
+            <span>{{ text.items(current.itemCount) }}</span>
           </p>
           <p class="mt-2 flex items-baseline justify-between">
-            <span>Total</span>
+            <span>{{ text.total }}</span>
             <span class="text-2xl font-bold" data-testid="cart-total">{{
               current.total | money
             }}</span>
           </p>
           <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Argentine pesos, taxes included
+            {{ text.priceNote }}
           </p>
           @if (!current.ready) {
             <p class="mt-4 text-sm font-medium text-amber-700 dark:text-amber-400" role="status">
-              Some products cannot be bought as they are: check the lines marked above.
+              {{ text.notReady }}
             </p>
           } @else {
             <a
               routerLink="/checkout"
               class="mt-6 block rounded-md bg-brand-600 px-4 py-2.5 text-center font-medium text-white hover:bg-brand-700"
-              >Check out</a
+              >{{ text.checkout }}</a
             >
           }
         </aside>
       </div>
     } @else {
-      <div aria-label="Loading your cart" class="mt-6 space-y-4">
+      <div [attr.aria-label]="text.loading" class="mt-6 space-y-4">
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
       </div>
@@ -170,6 +173,7 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
 })
 export class CartPage {
   protected readonly cart = inject(Cart);
+  protected readonly texts = injectTexts(CART_TEXTS);
 
   /** The backend prices the cart on every change: the browser never decides a price (docs/PRODUCT.md). */
   protected readonly quote = httpResource<CartQuote>(() => {

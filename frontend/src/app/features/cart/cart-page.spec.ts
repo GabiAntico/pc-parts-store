@@ -5,6 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { Language } from '../../shared/language/language';
 import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { Cart } from './cart';
 import { QUOTE_URL } from './cart-api';
@@ -205,5 +206,31 @@ describe('CartPage', () => {
     expect(text(harness.routeNativeElement!.querySelector('[data-testid="cart-total"]'))).toBe(
       '$ 899.999,00',
     );
+  });
+
+  it('shows the cart in Spanish, without pricing it again', async () => {
+    cart.add('amd-ryzen-7-9800x3d', 2);
+    cart.add('toaster-3000');
+    const harness = await open();
+    http
+      .expectOne(QUOTE_URL)
+      .flush(
+        quote([
+          line({ quantity: 2, total: { amount: 179999800, currency: 'ARS' } }),
+          line({ slug: 'toaster-3000', product: null, status: 'not_found', total: null }),
+        ]),
+      );
+    await harness.fixture.whenStable();
+
+    TestBed.inject(Language).current.set('es');
+    await harness.fixture.whenStable();
+    http.expectNone(QUOTE_URL);
+    const view = harness.routeNativeElement!;
+
+    expect(text(view.querySelector('h1'))).toBe('Tu carrito');
+    expect(view.querySelector('ul[aria-label="Productos en tu carrito"]')).not.toBeNull();
+    expect(view.querySelector('button[aria-label="Quitar Ryzen 7 9800X3D"]')).not.toBeNull();
+    expect(text(view)).toContain('Ya no se vende: quitalo para seguir con la compra.');
+    expect(text(view.querySelector('aside'))).toContain('2 unidades');
   });
 });
