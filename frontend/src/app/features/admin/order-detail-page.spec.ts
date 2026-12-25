@@ -2,6 +2,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Language } from '../../shared/language/language';
 import { ORDER_ID, order } from '../checkout/order-testing';
 import { ADMIN_ORDERS_URL, AdminOrder } from './admin-api';
 import {
@@ -154,13 +155,15 @@ describe('OrderDetailPage', () => {
 
     const first = await refund('100');
     first.flush(
-      { code: 'order.refund_exists', detail: 'Already sent with another amount.' },
+      { code: 'order.refund_exists', detail: 'Sent with another amount.' },
       { status: 409, statusText: 'Conflict' },
     );
     TestBed.tick();
     http.expectOne({ method: 'GET', url: URL }).flush(shippedOrder(5000));
     await harness.fixture.whenStable();
-    expect(text(page().querySelector('[role="alert"]'))).toBe('Already sent with another amount.');
+    expect(text(page().querySelector('[role="alert"]'))).toBe(
+      'This refund was already made, with another amount. Check what is left before making a new one.',
+    );
 
     await press('Refund');
     const second = await refund('100');
@@ -217,5 +220,49 @@ describe('OrderDetailPage', () => {
     await harness.fixture.whenStable();
 
     expect(text(page().querySelector('h1'))).toBe('Order not found');
+  });
+
+  it('changes to Spanish with a refund half done, and explains what went wrong in it', async () => {
+    await open(shippedOrder());
+    await press('Refund');
+    type(page(), '#amount', '0');
+    await press('Refund');
+
+    TestBed.inject(Language).current.set('es');
+    await harness.fixture.whenStable();
+    // Asking for the order again would close the form.
+    http.expectNone(URL);
+    expect(page().querySelector<HTMLInputElement>('#amount')!.value).toBe('0');
+    expect(text(page().querySelector('label[for="amount"]'))).toBe('Monto (ARS)');
+    expect(text(page().querySelector('#amount-help'))).toMatch(/^Escribí un monto entre /);
+
+    const sent = await refund('100');
+    sent.flush(
+      { code: 'order.payment_unavailable', detail: 'In English.' },
+      { status: 503, statusText: 'Unavailable' },
+    );
+    await harness.fixture.whenStable();
+    expect(text(page().querySelector('[role="alert"]'))).toBe(
+      'El servicio de pagos no lo confirmó. Volvé a intentar: nunca se hace dos veces.',
+    );
+    expect(button(page(), 'Reembolsar')).toBeTruthy();
+    expect(TestBed.inject(Title).getTitle()).toBe('PCPS-001042, administración · PC Parts Store');
+  });
+
+  it.each([
+    ['declined', 'insufficient_funds', /Pago ?Rechazado ?Fondos insuficientes/],
+    // One the store does not know yet, as it comes.
+    ['declined', 'brand_new_code', /Pago ?Rechazado ?Brand new code/],
+  ])('says in Spanish that the payment is %s: %s', async (status, reason, expected) => {
+    TestBed.inject(Language).current.set('es');
+    await open(
+      adminOrder({
+        order: order({ status: 'payment_failed', payment: { status, reason } }),
+        actions: [],
+      }),
+    );
+
+    expect(text(page().querySelector('app-status-badge'))).toBe('Pago fallido');
+    expect(text(page().querySelector('aside'))).toMatch(expected);
   });
 });

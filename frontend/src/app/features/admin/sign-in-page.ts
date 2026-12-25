@@ -12,8 +12,10 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { injectTexts } from '../../shared/language/language';
 import { INVALID_CREDENTIALS, NOT_CONFIGURED, TOO_MANY_ATTEMPTS } from './admin-api';
 import { AdminSession } from './admin-session';
+import { ADMIN_TEXTS, Message } from './admin-texts';
 
 const field =
   'mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900';
@@ -23,15 +25,16 @@ const field =
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   template: `
+    @let text = texts();
     <section class="mx-auto max-w-sm">
-      <h1 class="text-3xl font-bold tracking-tight">Back office</h1>
+      <h1 class="text-3xl font-bold tracking-tight">{{ text.backOffice }}</h1>
       <p class="mt-2 text-zinc-600 dark:text-zinc-400">
-        For the store's administrator. Customers need no account.
+        {{ text.signInNote }}
       </p>
 
       <form [formGroup]="form" (ngSubmit)="signIn()" class="mt-6 space-y-4">
         <div>
-          <label for="username" class="font-medium">Username</label>
+          <label for="username" class="font-medium">{{ text.username }}</label>
           <input
             id="username"
             formControlName="username"
@@ -42,7 +45,7 @@ const field =
           />
         </div>
         <div>
-          <label for="password" class="font-medium">Password</label>
+          <label for="password" class="font-medium">{{ text.password }}</label>
           <input
             id="password"
             type="password"
@@ -59,7 +62,7 @@ const field =
             tabindex="-1"
             class="text-sm font-medium text-red-700 dark:text-red-400"
           >
-            {{ message }}
+            {{ message(text) }}
           </p>
         }
         <button
@@ -67,7 +70,7 @@ const field =
           class="w-full rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
           [disabled]="sending()"
         >
-          {{ sending() ? 'Signing in…' : 'Sign in' }}
+          {{ sending() ? text.signingIn : text.signIn }}
         </button>
       </form>
     </section>
@@ -81,13 +84,14 @@ export class SignInPage {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
 
+  protected readonly texts = injectTexts(ADMIN_TEXTS);
   protected readonly field = field;
   protected readonly form = new FormGroup({
     username: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
   protected readonly sending = signal(false);
-  protected readonly failure = signal<string | undefined>(undefined);
+  protected readonly failure = signal<Message | undefined>(undefined);
   private readonly failureMessage = viewChild<ElementRef<HTMLElement>>('failureMessage');
 
   protected signIn(): void {
@@ -95,7 +99,7 @@ export class SignInPage {
       return;
     }
     if (this.form.invalid) {
-      this.fail('Enter the username and the password.');
+      this.fail((text) => text.missingCredentials);
       return;
     }
     this.sending.set(true);
@@ -117,7 +121,7 @@ export class SignInPage {
     return url?.startsWith('/admin/') ? url : '/admin/orders';
   }
 
-  private fail(message: string): void {
+  private fail(message: Message): void {
     this.failure.set(message);
     afterNextRender(() => this.failureMessage()?.nativeElement.focus(), {
       injector: this.injector,
@@ -125,18 +129,18 @@ export class SignInPage {
   }
 }
 
-function explain(error: HttpErrorResponse): string {
+function explain(error: HttpErrorResponse): Message {
   switch ((error.error as { code?: string } | null)?.code) {
     case INVALID_CREDENTIALS:
-      return 'Wrong username or password.';
+      return (text) => text.wrongCredentials;
     case TOO_MANY_ATTEMPTS: {
       const seconds = Number(error.headers.get('Retry-After'));
       const minutes = Math.max(1, Math.ceil(seconds / 60));
-      return `Too many failed attempts. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+      return (text) => text.tooManyAttempts(minutes);
     }
     case NOT_CONFIGURED:
-      return 'The back office is off: the store has no admin password set.';
+      return (text) => text.notConfigured;
     default:
-      return 'The store could not be reached. Try again in a moment.';
+      return (text) => text.signInUnreachable;
   }
 }

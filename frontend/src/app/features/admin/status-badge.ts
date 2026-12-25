@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { injectTexts } from '../../shared/language/language';
 import { OrderStatus } from '../checkout/order-api';
-import { STATUS_LABELS } from './admin-api';
+import { ADMIN_TEXTS } from './admin-texts';
 
 const waiting = 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
 const good = 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200';
@@ -25,12 +26,12 @@ const COLORS: Readonly<Record<OrderStatus, string>> = {
   template: `<span
     class="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
     [class]="color()"
-    >{{ label() }}</span
+    >{{ texts().statuses[status()] }}</span
   >`,
 })
 export class StatusBadge {
   readonly status = input.required<OrderStatus>();
 
-  protected readonly label = computed(() => STATUS_LABELS[this.status()]);
+  protected readonly texts = injectTexts(ADMIN_TEXTS);
   protected readonly color = computed(() => COLORS[this.status()]);
 }
