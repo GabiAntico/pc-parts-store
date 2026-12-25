@@ -1,9 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
+import { ViewportScroller } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import {
+  NavigationEnd,
+  provideRouter,
+  Router,
+  Scroll,
+  withComponentInputBinding,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Subject } from 'rxjs';
 import { routes } from '../../app.routes';
 import { CATEGORIES, page, summary } from './catalog-testing';
 
@@ -138,5 +146,23 @@ describe('CatalogPage', () => {
     await harness.fixture.whenStable();
 
     expect(harness.routeNativeElement!.querySelectorAll('app-product-card')).toHaveLength(1);
+  });
+
+  it('returns to where the list was once its products are back', async () => {
+    const scroll = vi
+      .spyOn(TestBed.inject(ViewportScroller), 'scrollToPosition')
+      .mockImplementation(() => undefined);
+    const harness = await open('/');
+    answerCategories();
+    // What the router says after the browser's back button; only a bootstrapped application says it by itself.
+    const events = TestBed.inject(Router).events as Subject<unknown>;
+    events.next(new Scroll(new NavigationEnd(1, '/', '/'), [0, 516], null));
+    TestBed.tick();
+    expect(scroll).not.toHaveBeenCalled();
+
+    http.expectOne((r) => r.url === '/api/v1/products').flush(page([summary()]));
+    await harness.fixture.whenStable();
+
+    expect(scroll).toHaveBeenCalledExactlyOnceWith([0, 516]);
   });
 });

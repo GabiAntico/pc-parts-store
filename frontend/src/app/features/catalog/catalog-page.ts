@@ -1,7 +1,20 @@
+import { ViewportScroller } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  input,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { Router, RouterLink, Scroll } from '@angular/router';
+import { filter } from 'rxjs';
 import { pageTitle } from '../../shared/store-title-strategy';
 import { Category, isSort, PAGE_SIZE, ProductPage, Sort, SORTS } from './catalog-api';
 import { ProductCard } from './product-card';
@@ -149,7 +162,8 @@ export class CatalogPage {
   private readonly title = inject(Title);
 
   protected readonly sorts = SORTS;
-  protected readonly placeholders = [1, 2, 3, 4, 5, 6];
+  /** As many as a page has, so the browser's back button finds the list as tall as it was. */
+  protected readonly placeholders = Array.from({ length: PAGE_SIZE }, (_, index) => index);
 
   protected readonly activeSort = computed<Sort>(() => {
     const value = this.sort();
@@ -192,6 +206,30 @@ export class CatalogPage {
 
   constructor() {
     effect(() => this.title.setTitle(pageTitle(this.category() ? this.heading() : '')));
+    this.keepScroll();
+  }
+
+  /**
+   * The browser's back button returns to where the list was. The router scrolls there at once, but the list is
+   * only as tall as it was when its products arrive, so the page does it again then.
+   */
+  private keepScroll(): void {
+    const scroller = inject(ViewportScroller);
+    const injector = inject(Injector);
+    const position = signal<[number, number] | null>(null);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof Scroll),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => position.set(event.position));
+    effect(() => {
+      const target = position();
+      if (target && this.products.hasValue()) {
+        position.set(null);
+        afterNextRender(() => scroller.scrollToPosition(target), { injector });
+      }
+    });
   }
 
   protected sortBy(choice: string): void {

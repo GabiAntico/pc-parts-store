@@ -264,9 +264,16 @@ const field =
 
           <aside
             aria-labelledby="summary-heading"
-            class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-6 dark:border-zinc-800 dark:bg-zinc-900"
+            class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-22 dark:border-zinc-800 dark:bg-zinc-900"
           >
-            <h2 id="summary-heading" class="text-lg font-semibold">Your order</h2>
+            <div class="flex items-baseline justify-between gap-4">
+              <h2 id="summary-heading" class="text-lg font-semibold">Your order</h2>
+              <a
+                routerLink="/cart"
+                class="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400"
+                >Edit cart</a
+              >
+            </div>
             <ul class="mt-4 space-y-2 text-sm" [class.opacity-60]="quote.isLoading()">
               @for (line of current.lines; track line.slug) {
                 <li class="flex justify-between gap-4">

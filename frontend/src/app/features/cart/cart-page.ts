@@ -132,7 +132,7 @@ import { CartQuote, QUOTE_URL, QuotedLine, QuoteRequest } from './cart-api';
 
         <aside
           aria-labelledby="summary-heading"
-          class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-6 dark:border-zinc-800 dark:bg-zinc-900"
+          class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-22 dark:border-zinc-800 dark:bg-zinc-900"
         >
           <h2 id="summary-heading" class="text-lg font-semibold">Summary</h2>
           <p class="mt-4 flex justify-between text-sm text-zinc-600 dark:text-zinc-400">

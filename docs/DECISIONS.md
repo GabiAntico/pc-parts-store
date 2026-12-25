@@ -385,3 +385,16 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **The frontend as a Render static site,** as the plan first said: it would not sleep, but Render does not document that a rewrite to another service forwards every method, the body and the cookies, which the checkout and the back office need. The address would also have to be written in the repository. nginx is what the tests cover.
   - **The browser calling the API at its own address:** it needs CORS and cookies across sites, against D-015 and D-022.
   - **A GraalVM native image:** it starts in a moment, but the build is slow and needs hints for reflection. The cache is one command.
+
+## D-028 — Navigation: the catalog is always one click away
+
+- **Status:** Accepted · 2026-12-24
+- **Context:** from the cart, the checkout or an order, the only way back to the catalog was the store's name, which does not look like a link. A new page opened as far down as the last one had been scrolled.
+- **Decision:**
+  - **The header stays on screen** and has a "Catalog" link, marked as the current page there.
+  - **Every page but the catalog starts with "Back to the catalog".** It is part of the application's shell, not of each page, so a new page has it too. It returns to the last list the customer saw, with its category, order and page, because all of that is in the list's address (D-017). The address is kept in memory only: another visit starts from the whole catalog.
+  - **A new page starts at its top, and the browser's back button returns to where the list was** (the router's `scrollPositionRestoration`). The router scrolls before the products arrive, when the list is still short, so the catalog scrolls there again once they do.
+  - **The skip link moves the focus itself.** With `<base href="/">`, its `#main` is an address of the home page, so following it left any other page.
+- **Rejected alternatives:**
+  - **`history.back()` in the button:** it returns to the page before, which is not always the catalog, and leaves the store for whoever arrived from another site.
+  - **Breadcrumbs on every page:** the cart, the checkout and an order are not inside a category. A product's page keeps its own.

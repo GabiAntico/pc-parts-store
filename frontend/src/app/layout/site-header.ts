@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { Cart } from '../features/cart/cart';
 import { ThemeToggle } from '../shared/theme/theme-toggle';
 import { STORE_NAME } from '../shared/store-title-strategy';
@@ -7,12 +7,12 @@ import { STORE_NAME } from '../shared/store-title-strategy';
 @Component({
   selector: 'app-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ThemeToggle],
+  imports: [RouterLink, RouterLinkActive, ThemeToggle],
   template: `
     <header
-      class="border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80"
+      class="sticky top-0 z-10 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90"
     >
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+      <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-6">
         <a routerLink="/" class="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <svg
             aria-hidden="true"
@@ -29,9 +29,34 @@ import { STORE_NAME } from '../shared/store-title-strategy';
               stroke-linecap="round"
             />
           </svg>
-          {{ storeName }}
+          <span class="sr-only sm:not-sr-only">{{ storeName }}</span>
         </a>
-        <div class="flex items-center gap-2">
+        <nav aria-label="Store">
+          <a
+            routerLink="/"
+            routerLinkActive="bg-zinc-100 dark:bg-zinc-800"
+            [routerLinkActiveOptions]="catalogMatch"
+            ariaCurrentWhenActive="page"
+            class="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              class="size-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            >
+              <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
+              <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" />
+              <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
+              <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
+            </svg>
+            Catalog
+          </a>
+        </nav>
+        <div class="ml-auto flex items-center gap-2">
           <a
             routerLink="/cart"
             class="relative rounded-md p-2 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -68,6 +93,13 @@ import { STORE_NAME } from '../shared/store-title-strategy';
   `,
 })
 export class SiteHeader {
+  /** The catalog is the page at "/", whatever its category, order and page. */
+  protected readonly catalogMatch: IsActiveMatchOptions = {
+    paths: 'exact',
+    queryParams: 'ignored',
+    fragment: 'ignored',
+    matrixParams: 'ignored',
+  };
   protected readonly storeName = STORE_NAME;
   protected readonly cart = inject(Cart);
 
