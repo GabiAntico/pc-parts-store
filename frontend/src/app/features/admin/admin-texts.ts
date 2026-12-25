@@ -148,6 +148,8 @@ export const ADMIN_TEXTS = defineTexts({
       'order.payment_unavailable':
         'The payment service did not confirm it. Try again: it is never done twice.',
     } as Readonly<Record<OrderProblem, string>>,
+    /** For a code this page does not know: the store did answer. */
+    otherProblem: 'The store could not do it. Check how the order is now before trying again.',
     unreachable: 'The store could not be reached. Try again: it is never done twice.',
     products: 'Products',
     refunded: 'Refunded',
@@ -265,6 +267,8 @@ export const ADMIN_TEXTS = defineTexts({
       'order.payment_unavailable':
         'El servicio de pagos no lo confirmó. Volvé a intentar: nunca se hace dos veces.',
     },
+    otherProblem:
+      'La tienda no lo pudo hacer. Revisá cómo está el pedido antes de volver a intentar.',
     unreachable: 'No se pudo conectar con la tienda. Volvé a intentar: nunca se hace dos veces.',
     products: 'Productos',
     refunded: 'Reembolsado',

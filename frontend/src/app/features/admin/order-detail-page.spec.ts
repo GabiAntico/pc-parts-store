@@ -194,6 +194,21 @@ describe('OrderDetailPage', () => {
     expect(text(page().querySelector('app-status-badge'))).toBe('Cancelled');
   });
 
+  it.each([
+    [409, { code: 'order.brand_new' }, 'The store could not do it.'],
+    [502, 'Bad Gateway', 'The store could not be reached.'],
+  ])('tells an answer it does not know (%i) from none', async (status, body, expected) => {
+    await open(shippedOrder());
+    await press('Refund');
+
+    (await refund('100')).flush(body, { status, statusText: 'No' });
+    TestBed.tick();
+    http.match({ method: 'GET', url: URL }).forEach((again) => again.flush(shippedOrder()));
+    await harness.fixture.whenStable();
+
+    expect(text(page().querySelector('[role="alert"]'))).toContain(expected);
+  });
+
   it('releases the money held for an order that failed', async () => {
     const failed = order({ status: 'payment_failed' });
     await open(

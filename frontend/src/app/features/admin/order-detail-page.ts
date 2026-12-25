@@ -365,7 +365,10 @@ export class OrderDetailPage {
       this.chosen.set(undefined);
       this.details.reload();
     }
-    this.failure.set((text) => text.problems[code as OrderProblem] ?? text.unreachable);
+    this.failure.set(
+      (text) =>
+        text.problems[code as OrderProblem] ?? (code ? text.otherProblem : text.unreachable),
+    );
     this.focus(this.failureMessage);
   }
 
