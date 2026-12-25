@@ -443,8 +443,8 @@ Architecture, technology and process decisions, with the reasoning behind them. 
   - **Its script is loaded only when a customer chooses to pay with it.** Nobody else's browser contacts Mercado Pago. Its fraud prevention, which profiles the browser, and its metrics are off: test cards need neither.
   - **The content security policy allows three addresses** and nothing else: `sdk.mercadopago.com` for the script, `secure-fields.mercadopago.com` for the frames, and `api.mercadopago.com` for its answers. The script runs in the store's page, so it could read what that page shows, as on every site that uses it.
   - **The brand comes from the number's first digits.** Only a credit card is taken, because that is what the orchestrator sends.
-  - **The token is asked for when the order is placed, and kept while nothing changes.** Sending the order again after a lost answer sends the same card, so it is the same order (D-019).
-  - **The frames are made again when the language or the theme changes:** their texts and colors are fixed when they are made. What was typed in them is lost, and only that.
+  - **The token is asked for when the order is placed, and kept while nothing changes.** Sending the order again after a lost answer sends the same card, so it is the same order (D-019), even after a look at a test card or a change of language.
+  - **The frames are made again when the language or the theme changes:** their texts and colors are fixed when they are made. What was typed in them is lost, but a card already changed for its token is kept, and the form says so.
 - **Rejected alternatives:**
   - **The public key in the frontend's build or in nginx's environment:** a build per environment, or a second place that must agree with the backend.
   - **Mercado Pago's ready-made form (Card Payment Brick):** it has its own button, which would sit next to the store's, asks for the email again, and needs more addresses in the policy.

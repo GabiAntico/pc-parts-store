@@ -330,6 +330,31 @@ describe('CheckoutPage', () => {
       await answerOrderPage(order().id, order());
     });
 
+    it('sends the same card again after a look at another one, or in another language', async () => {
+      const harness = await openWithItsForm();
+      enterCard(harness);
+      submit(harness);
+      const first = await placed();
+      first.error(new ProgressEvent('error'));
+      await harness.fixture.whenStable();
+
+      chooseCard(harness, 'timeout');
+      await harness.fixture.whenStable();
+      expect(element<HTMLElement>(harness, 'app-mercado-pago-form').hidden).toBe(true);
+      chooseCard(harness, 'mercado-pago');
+      TestBed.inject(Language).current.set('es');
+      TestBed.tick();
+      http.expectOne(TEST_CARDS_URL).flush(TEST_CARDS);
+      await harness.fixture.whenStable();
+      mercadoPago.token = async () => ({ id: 'b'.repeat(32) });
+
+      submit(harness);
+      const second = await placed();
+      expect(second.request.body).toEqual(first.request.body);
+      second.flush(order());
+      await answerOrderPage(order().id, order());
+    });
+
     it('places nothing while the card is wrong, and lets it be fixed', async () => {
       const harness = await openWithItsForm();
       enterCard(harness);

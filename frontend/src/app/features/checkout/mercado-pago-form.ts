@@ -97,6 +97,9 @@ const TEST_CARDS_PAGE =
         }
       </div>
     </div>
+    @if (kept()) {
+      <p role="status" class="mt-3 text-sm text-zinc-700 dark:text-zinc-300">{{ text.kept }}</p>
+    }
     @if (problem(); as reason) {
       <p role="alert" class="mt-3 text-sm font-medium text-red-700 dark:text-red-400">
         {{ text[reason] }}
@@ -142,6 +145,8 @@ export class MercadoPagoForm {
   /** The frames to fix, as Mercado Pago says when it is asked for the token. */
   protected readonly wrong = signal<ReadonlySet<SecureFieldName>>(new Set());
   protected readonly problem = signal<'notCredit' | 'unreachable' | undefined>(undefined);
+  /** The frames are empty again, but the card entered in them before is still the one to pay with. */
+  protected readonly kept = signal(false);
   private readonly submitted = signal(false);
   private readonly loads = signal(0);
 
@@ -150,7 +155,10 @@ export class MercadoPagoForm {
   private bin: string | null = null;
   /** The brand of the number's first digits, being asked for or known. */
   private brand: Promise<string | undefined> | undefined;
-  /** The card already changed for its token: sending the order again must send the same one (D-019). */
+  /**
+   * The card already changed for its token, until someone changes it: sending the order again must send the same one
+   * (D-019), even if the frames were made again in between.
+   */
   private entered: MercadoPagoCard | undefined;
   /** Counts the changes, so a token that comes after one is not kept for what the form shows now. */
   private version = 0;
@@ -223,6 +231,7 @@ export class MercadoPagoForm {
       const card = { brand, token: token.id };
       if (version === this.version) {
         this.entered = card;
+        this.kept.set(mercadoPago !== this.mercadoPago);
       }
       return card;
     } catch (error) {
@@ -299,7 +308,7 @@ export class MercadoPagoForm {
   }
 
   private unmount(): void {
-    this.version++;
+    this.kept.set(this.entered !== undefined);
     for (const field of this.fields.values()) {
       field.unmount();
     }
@@ -307,7 +316,6 @@ export class MercadoPagoForm {
     this.mercadoPago = undefined;
     this.bin = null;
     this.brand = undefined;
-    this.entered = undefined;
     this.focused.set(undefined);
     this.wrong.set(new Set());
     this.problem.set(undefined);
@@ -317,6 +325,7 @@ export class MercadoPagoForm {
   private changed(name?: SecureFieldName): void {
     this.version++;
     this.entered = undefined;
+    this.kept.set(false);
     this.problem.set(undefined);
     if (name && this.wrong().has(name)) {
       this.mark(new Set([...this.wrong()].filter((other) => other !== name)));

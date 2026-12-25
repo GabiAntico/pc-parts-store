@@ -189,6 +189,26 @@ describe('MercadoPagoForm', () => {
     expect(page().querySelector<HTMLInputElement>('#card-dni')!.value).toBe('12345678');
   });
 
+  it('keeps the card already changed for its token when the frames are made again', async () => {
+    await open();
+    fill();
+    const entered = await card();
+    expect(text()).not.toContain('still the one to pay with');
+
+    TestBed.inject(Theme).choice.set('dark');
+    await fixture.whenStable();
+
+    expect(text()).toContain('The card you entered is still the one to pay with.');
+    expect(await card()).toBe(entered);
+    expect(mercadoPago.holders).toHaveLength(1);
+
+    mercadoPago.typeNumber();
+    await fixture.whenStable();
+    expect(text()).not.toContain('still the one to pay with');
+    await card();
+    expect(mercadoPago.holders).toHaveLength(2);
+  });
+
   it('takes its frames away when it closes', async () => {
     await open();
     fixture.destroy();

@@ -253,29 +253,6 @@ const option =
                       </span>
                     </label>
                   }
-                  @if (mercadoPagoKey(); as publicKey) {
-                    <label [class]="option">
-                      <input
-                        type="radio"
-                        formControlName="card"
-                        [value]="mercadoPago"
-                        [attr.value]="mercadoPago"
-                        class="mt-1 accent-brand-600"
-                      />
-                      <span>
-                        <span class="block font-medium">{{ text.mercadoPago }}</span>
-                        <span class="block text-sm text-zinc-600 dark:text-zinc-400">{{
-                          text.mercadoPagoNote
-                        }}</span>
-                      </span>
-                    </label>
-                    @if (chosen() === mercadoPago) {
-                      <app-mercado-pago-form
-                        class="block rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
-                        [publicKey]="publicKey"
-                      />
-                    }
-                  }
                 </div>
               } @else if (cards.error()) {
                 <div role="alert" class="mt-4 text-red-800 dark:text-red-200">
@@ -289,6 +266,31 @@ const option =
                   [attr.aria-label]="text.loadingCards"
                   class="mt-4 h-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"
                 ></div>
+              }
+              <!-- Outside the list, which goes away while it loads in another language: its form must not. -->
+              @if (mercadoPagoKey(); as publicKey) {
+                <label [class]="option" class="mt-2">
+                  <input
+                    type="radio"
+                    formControlName="card"
+                    [value]="mercadoPago"
+                    [attr.value]="mercadoPago"
+                    class="mt-1 accent-brand-600"
+                  />
+                  <span>
+                    <span class="block font-medium">{{ text.mercadoPago }}</span>
+                    <span class="block text-sm text-zinc-600 dark:text-zinc-400">{{
+                      text.mercadoPagoNote
+                    }}</span>
+                  </span>
+                </label>
+                @if (mercadoPagoOpened()) {
+                  <app-mercado-pago-form
+                    [hidden]="chosen() !== mercadoPago"
+                    class="mt-2 block rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+                    [publicKey]="publicKey"
+                  />
+                }
               }
             </fieldset>
           </div>
@@ -365,7 +367,7 @@ const option =
             <button
               type="submit"
               class="mt-6 w-full rounded-md bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
-              [disabled]="placing() || !cards.hasValue()"
+              [disabled]="placing() || (chosen() !== mercadoPago && !cards.hasValue())"
             >
               {{ placing() ? text.placing : text.place }}
             </button>
@@ -459,6 +461,11 @@ export class CheckoutPage {
 
   protected readonly chosen = toSignal(this.form.controls.card.valueChanges, {
     initialValue: this.form.controls.card.value,
+  });
+  /** Its form stays once opened: going to a test card and back keeps the card entered, and its token (D-019). */
+  protected readonly mercadoPagoOpened = linkedSignal<string, boolean>({
+    source: this.chosen,
+    computation: (card, previous) => previous?.value === true || card === MERCADO_PAGO,
   });
   private readonly mercadoPagoForm = viewChild(MercadoPagoForm);
   private readonly destroyRef = inject(DestroyRef);

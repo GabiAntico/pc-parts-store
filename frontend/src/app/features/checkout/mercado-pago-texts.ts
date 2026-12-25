@@ -20,6 +20,7 @@ export const MERCADO_PAGO_TEXTS = defineTexts({
     dni: "Holder's DNI",
     dniError: 'Enter the 7 or 8 digits, with no dots.',
 
+    kept: 'The card you entered is still the one to pay with. Type another one to change it.',
     notCredit: 'This is not a credit card Mercado Pago takes. Debit cards are not accepted here.',
     unreachable: 'Mercado Pago could not take the card. Nothing was charged: try again.',
   },
@@ -42,6 +43,7 @@ export const MERCADO_PAGO_TEXTS = defineTexts({
     dni: 'DNI del titular',
     dniError: 'Escribí los 7 u 8 dígitos, sin puntos.',
 
+    kept: 'Se sigue usando la tarjeta que pusiste. Para cambiarla, escribí otra.',
     notCredit:
       'No es una tarjeta de crédito que acepte Mercado Pago. Las de débito no se aceptan acá.',
     unreachable: 'Mercado Pago no pudo tomar la tarjeta. No se cobró nada: volvé a intentar.',
