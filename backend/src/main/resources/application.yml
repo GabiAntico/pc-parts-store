@@ -66,6 +66,10 @@ store:
     api-key: ${ORCHESTRATOR_API_KEY:}
     # Checks the orchestrator's webhooks (D-021): written by scripts/setup-local-payments.sh, never logged.
     webhook-secret: ${ORCHESTRATOR_WEBHOOK_SECRET:}
+  mercado-pago:
+    # The PUBLIC key of Mercado Pago's TEST credentials, for its card form (D-031). Without one the store does not
+    # offer it. The access token never comes here: it is the orchestrator's.
+    public-key: ${MERCADOPAGO_PUBLIC_KEY:}
 
 springdoc:
   swagger-ui:

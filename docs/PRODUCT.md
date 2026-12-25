@@ -45,11 +45,19 @@ This store sells computer components and takes its payments through the [payment
 
 1. The cart holds products and quantities: 1 to 10 units of each, up to 50 products. It lives in the browser, with no account, and **the backend prices it**: the catalog's current price and stock decide every line. A line beyond the stock, out of stock or no longer sold is marked and left out of the total, and checkout needs every line available.
 2. **Checkout creates the order** with the customer's name, email and shipping address (in Argentina), and **reserves its stock**. The checkout page chooses the order's id when it opens, so placing it twice (a double click, a retry) is one order and one payment (D-019). Each order has a number for people, such as `PCPS-001001`.
-3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards; there are no card fields.
+3. The customer **chooses a test card** from a list ("Approved", "Insufficient funds", "Processor down", "Timeout"…), each one a `tok_*` token of the orchestrator. The page says these are test cards. Where Mercado Pago is set up, a card entered in its form is accepted too (see "Mercado Pago, in test mode").
 4. The store **asks the orchestrator to authorize the payment**, with the order's number as its `reference` and an `Idempotency-Key` derived from the order (D-011). The money is held, not taken: it is captured when the order ships.
 5. **One payment per order.** When the orchestrator does not answer, the order awaits its payment, and placing it again asks again with the same key, which never charges twice. When it refuses the request, no payment exists, and the order fails at once. After a declined or failed payment, the customer tries another card with a new order; the cart is still there.
 6. **The cart is emptied once the order is placed**, unless the payment failed; then "Try another card" opens the checkout again with the same details (D-020).
 7. **The order page follows an order that waits for its payment**: it reads the order again every 5 seconds, for up to 10 minutes, and shows how it ended without a reload. A check that fails changes nothing on the page; "Check again" or "Try the payment again" are still there (D-021).
+
+## Mercado Pago, in test mode
+
+With the public key of Mercado Pago's **test** credentials (`MERCADOPAGO_PUBLIC_KEY`), the checkout also takes a card entered in Mercado Pago's own form (D-031). **No money moves:** it is for its test cards only. Without the key the store does not offer it.
+
+- **The card's number, date and code never reach the store.** Mercado Pago gives the browser a one-use token for them, and the store keeps only that token and the card's brand.
+- **The payment goes through the orchestrator,** as every other: it needs a version with Mercado Pago, and the access token of the same credentials set there (`MERCADOPAGO_ACCESS_TOKEN`). The store never has that token.
+- **It must ship within 5 days:** Mercado Pago holds the money for that long. Then the authorization expires.
 
 ## Order lifecycle
 

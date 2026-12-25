@@ -6,7 +6,16 @@ public final class PaymentsUnavailableException extends UnavailableException {
 
     public static final String CODE = "checkout.payments_unavailable";
 
-    PaymentsUnavailableException() {
-        super(CODE, "Payments are not set up in this store: it has no API key for the payment orchestrator.");
+    private PaymentsUnavailableException(String message) {
+        super(CODE, message);
+    }
+
+    static PaymentsUnavailableException noOrchestrator() {
+        return new PaymentsUnavailableException(
+                "Payments are not set up in this store: it has no API key for the payment orchestrator.");
+    }
+
+    static PaymentsUnavailableException noMercadoPago() {
+        return new PaymentsUnavailableException("Mercado Pago is not set up in this store: it has no public key.");
     }
 }

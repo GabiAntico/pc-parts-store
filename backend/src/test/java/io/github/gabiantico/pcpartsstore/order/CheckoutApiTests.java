@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.gabiantico.pcpartsstore.support.Api;
 import io.github.gabiantico.pcpartsstore.support.FakeOrchestrator;
+import io.github.gabiantico.pcpartsstore.support.FakeOrchestratorConfiguration;
 import io.github.gabiantico.pcpartsstore.support.IntegrationTest;
 import java.time.Duration;
 import java.util.HashMap;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,6 +80,13 @@ class CheckoutApiTests {
                  "lines": [%s],
                  "testCard": "%s"}
                 """.formatted(String.join(", ", lines), testCard);
+    }
+
+    /** The checkout with a card from Mercado Pago's form instead of a test card. */
+    private static String mercadoPagoCheckout(String brand, String cardToken) {
+        return checkout("approved", line(RYZEN, 1))
+                .replace("\"testCard\": \"approved\"", """
+                        "mercadoPago": {"brand": "%s", "token": "%s"}""".formatted(brand, cardToken));
     }
 
     private Api.Response place(UUID id, String body) {
@@ -368,6 +377,58 @@ class CheckoutApiTests {
         assertThat(unknown.status()).isEqualTo(404);
         assertThat(unknown.<String>json("$.code")).isEqualTo("order.not_found");
         assertThat(api.get("/api/v1/orders/order-1").status()).isEqualTo(400);
+    }
+
+    @Test
+    void a_card_from_mercado_pagos_form_is_sent_as_its_token_and_never_given_back() {
+        var id = UUID.randomUUID();
+        var cardToken = "a".repeat(32);
+
+        var response = place(id, mercadoPagoCheckout("visa", cardToken));
+        var again = place(id, mercadoPagoCheckout("visa", cardToken));
+        var another = place(id, mercadoPagoCheckout("visa", "b".repeat(32)));
+
+        assertThat(response.status()).isEqualTo(201);
+        assertThat(response.<String>json("$.status")).isEqualTo("paid");
+        assertThat(response.<String>json("$.mercadoPago.brand")).isEqualTo("visa");
+        assertThat(response.<Object>json("$.testCard")).isNull();
+        assertThat(response.body()).doesNotContain(cardToken);
+        assertThat(orchestrator.received().getFirst().<String>json("$.paymentMethodToken"))
+                .isEqualTo("mp:visa:" + cardToken);
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(another.status()).isEqualTo(409);
+        assertThat(orchestrator.received()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VISA, 32", "visa, 31", "visa, 34", "'', 32"})
+    void a_card_mercado_pago_would_not_send_is_a_400_problem(String brand, int length) {
+        var response = place(UUID.randomUUID(), mercadoPagoCheckout(brand, "a".repeat(length)));
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(orchestrator.received()).isEmpty();
+    }
+
+    @Test
+    void a_checkout_has_exactly_one_card() {
+        var one = mercadoPagoCheckout("visa", "a".repeat(32));
+        var both = one.replace("\"mercadoPago\"", "\"testCard\": \"approved\", \"mercadoPago\"");
+        var none = checkout("approved", line(RYZEN, 1)).replace("\"approved\"", "null");
+
+        for (var body : List.of(both, none)) {
+            var response = place(UUID.randomUUID(), body);
+            assertThat(response.status()).isEqualTo(400);
+            assertThat(response.<String>json("$.code")).isEqualTo("checkout.one_card");
+        }
+    }
+
+    @Test
+    void offers_mercado_pago_with_its_public_key() {
+        var response = api.get("/api/v1/payment-options");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.<String>json("$.mercadoPago.publicKey"))
+                .isEqualTo(FakeOrchestratorConfiguration.MERCADO_PAGO_PUBLIC_KEY);
     }
 
     @Test

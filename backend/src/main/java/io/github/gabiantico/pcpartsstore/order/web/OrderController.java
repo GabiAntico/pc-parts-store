@@ -2,9 +2,14 @@ package io.github.gabiantico.pcpartsstore.order.web;
 
 import io.github.gabiantico.pcpartsstore.cart.domain.CartLine;
 import io.github.gabiantico.pcpartsstore.order.application.CheckoutService;
+import io.github.gabiantico.pcpartsstore.order.application.OneCardException;
 import io.github.gabiantico.pcpartsstore.order.application.PlaceOrderCommand;
+import io.github.gabiantico.pcpartsstore.order.application.UnknownTestCardException;
 import io.github.gabiantico.pcpartsstore.order.domain.Customer;
 import io.github.gabiantico.pcpartsstore.order.domain.ShippingAddress;
+import io.github.gabiantico.pcpartsstore.payment.domain.Card;
+import io.github.gabiantico.pcpartsstore.payment.domain.MercadoPagoCard;
+import io.github.gabiantico.pcpartsstore.payment.domain.TestCard;
 import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,14 +48,15 @@ class OrderController {
 
     @PutMapping("/{id}")
     @Operation(
-            summary = "Places an order and pays for it with a test card",
+            summary = "Places an order and pays for it with one card",
             description = "The browser chooses the order's id when the checkout opens, a random UUID (version 4):"
                     + " whoever has it can read the order, so anything else is 400 checkout.invalid_order_id. Sending it again returns the"
                     + " same order (200) and never charges twice; with other products, customer, address or card it"
                     + " is 409 checkout.order_exists. A new order is 201: paid, payment_failed (the stock is back),"
                     + " payment_pending (the payment is unknown), or awaiting_payment when the orchestrator did not"
                     + " answer, which sending the request again completes. A cart that changed is 409"
-                    + " checkout.cart_not_ready.")
+                    + " checkout.cart_not_ready. The card is a testCard, by its id, or a mercadoPago one, with its brand"
+                    + " and the one-use token of Mercado Pago's form: both or none is 400 checkout.one_card.")
     ResponseEntity<OrderResponse> place(
             @PathVariable UUID id, @Valid @RequestBody PlaceOrderRequest request, Language language) {
         var placed = checkout.place(request.toCommand(id));
@@ -85,7 +91,8 @@ class OrderController {
             @NotNull @Valid CustomerRequest customer,
             @NotNull @Valid AddressRequest shippingAddress,
             @NotNull @Size(min = 1, max = 50) List<@NotNull @Valid LineRequest> lines,
-            @NotBlank @Size(max = 40) String testCard) {
+            @Size(max = 40) String testCard,
+            @Valid MercadoPagoRequest mercadoPago) {
 
         PlaceOrderCommand toCommand(UUID id) {
             return new PlaceOrderCommand(
@@ -102,9 +109,25 @@ class OrderController {
                     lines.stream()
                             .map(line -> new CartLine(line.product(), line.quantity()))
                             .toList(),
-                    testCard);
+                    card());
+        }
+
+        private Card card() {
+            if ((testCard == null) == (mercadoPago == null)) {
+                throw new OneCardException();
+            }
+            return mercadoPago != null
+                    ? new MercadoPagoCard(mercadoPago.brand(), mercadoPago.token())
+                    : TestCard.byId(testCard).orElseThrow(UnknownTestCardException::new);
         }
     }
+
+    record MercadoPagoRequest(
+            @NotNull @Pattern(regexp = MercadoPagoCard.BRAND)
+            String brand,
+
+            @NotNull @Pattern(regexp = MercadoPagoCard.CARD_TOKEN)
+            String token) {}
 
     record CustomerRequest(
             @NotBlank @Size(max = 100) String name,

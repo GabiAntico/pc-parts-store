@@ -5,10 +5,10 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The cards a customer can pay with: the orchestrator's test tokens, by name. There are no card fields and no
- * card data, ever (D-011). Each one shows a different path of the payment.
+ * The test cards a customer can pay with: the orchestrator's test tokens, by name. Each one shows a different path of
+ * the payment.
  */
-public enum TestCard {
+public enum TestCard implements Card {
     APPROVED(
             "approved",
             new LocalizedText("Approved", "Aprobada"),
@@ -80,7 +80,7 @@ public enum TestCard {
         return description;
     }
 
-    /** The orchestrator's payment method token. */
+    @Override
     public String token() {
         return token;
     }
