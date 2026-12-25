@@ -175,7 +175,10 @@ export class CartPage {
   protected readonly cart = inject(Cart);
   protected readonly texts = injectTexts(CART_TEXTS);
 
-  /** The backend prices the cart on every change: the browser never decides a price (docs/PRODUCT.md). */
+  /**
+   * The backend prices the cart on every change: the browser never decides a price (docs/PRODUCT.md). It asks for no
+   * language, because its answer has no texts: a product's name is its maker's, the same in all of them (D-029).
+   */
   protected readonly quote = httpResource<CartQuote>(() => {
     const lines = this.cart.lines();
     if (lines.length === 0) {

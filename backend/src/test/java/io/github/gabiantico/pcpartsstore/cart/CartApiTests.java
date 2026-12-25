@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.gabiantico.pcpartsstore.support.Api;
 import io.github.gabiantico.pcpartsstore.support.IntegrationTest;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -101,5 +102,19 @@ class CartApiTests {
         }
 
         assertThat(quote(lines.toString()).status()).isEqualTo(400);
+    }
+
+    /** The page does not ask again when the language changes: a product's name is its maker's (D-029). */
+    @Test
+    void a_quote_is_the_same_in_every_language() {
+        var cart = """
+                {"lines": [{"product": "kingston-fury-beast-32gb-ddr5-6000", "quantity": 1},
+                           {"product": "corsair-rm850e", "quantity": 1}]}""";
+
+        var english = api.post("/api/v1/cart/quote", cart, Map.of("Accept-Language", "en"));
+        var spanish = api.post("/api/v1/cart/quote", cart, Map.of("Accept-Language", "es"));
+
+        assertThat(english.status()).isEqualTo(200);
+        assertThat(spanish.body()).isEqualTo(english.body());
     }
 }
