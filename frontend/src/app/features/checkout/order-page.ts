@@ -15,7 +15,7 @@ import { RouterLink } from '@angular/router';
 import { injectTexts, Language } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { pageTitle } from '../../shared/store-title-strategy';
-import { Order, ORDERS_URL, OrderStatus, placeOrderRequest } from './order-api';
+import { Order, ORDERS_URL, OrderStatus } from './order-api';
 import { ORDER_TEXTS } from './order-texts';
 
 /** How the page follows an order that waits for its payment: every few seconds, for up to ten minutes. */
@@ -350,20 +350,19 @@ export class OrderPage {
   }
 
   /**
-   * Sends the order again, as it was placed: the store asks the orchestrator again with the same key, which
-   * completes a payment that was not answered, or finds out how an unknown one ended, and never charges twice.
+   * The store asks the orchestrator again, with the order's card and key: that completes a payment that was not
+   * answered, or finds out how an unknown one ended, and never charges twice.
    */
   protected retry(): void {
-    const current = this.order.hasValue() ? this.order.value() : undefined;
-    const request = current && placeOrderRequest(current);
-    if (!current || !request || this.retrying()) {
+    if (this.retrying()) {
       return;
     }
     this.generation++;
     this.retrying.set(true);
     this.retryFailed.set(false);
     this.checks.set(0);
-    this.http.put<Order>(this.url(), request, { headers: this.language.headers() }).subscribe({
+    const headers = this.language.headers();
+    this.http.post<Order>(`${this.url()}/payment`, null, { headers }).subscribe({
       next: (order) => {
         this.order.set(order);
         this.retrying.set(false);

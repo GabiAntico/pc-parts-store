@@ -235,6 +235,35 @@ class CheckoutApiTests {
     }
 
     @Test
+    void trying_the_payment_again_needs_only_the_order() {
+        var id = UUID.randomUUID();
+        orchestrator.answerWith(503);
+        place(id, checkout("approved", line(RYZEN, 1)));
+        orchestrator.reset();
+
+        var paid = api.post("/api/v1/orders/" + id + "/payment", "");
+        var again = api.post("/api/v1/orders/" + id + "/payment", "");
+
+        assertThat(paid.status()).isEqualTo(200);
+        assertThat(paid.<String>json("$.status")).isEqualTo("paid");
+        assertThat(paid.header("Cache-Control")).isEqualTo("no-store");
+        // Paid: the second one asked for nothing.
+        assertThat(again.<String>json("$.status")).isEqualTo("paid");
+        var sent = orchestrator.received();
+        assertThat(sent).hasSize(1);
+        assertThat(sent.getFirst().idempotencyKey()).isEqualTo("order-" + id);
+        assertThat(sent.getFirst().<String>json("$.paymentMethodToken")).isEqualTo("tok_approved");
+    }
+
+    @Test
+    void trying_the_payment_of_an_unknown_order_is_404() {
+        var response = api.post("/api/v1/orders/" + UUID.randomUUID() + "/payment", "");
+
+        assertThat(response.status()).isEqualTo(404);
+        assertThat(response.<String>json("$.code")).isEqualTo("order.not_found");
+    }
+
+    @Test
     void the_same_order_id_with_another_cart_is_a_conflict() {
         var id = UUID.randomUUID();
         place(id, checkout("approved", line(RYZEN, 1)));

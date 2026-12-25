@@ -98,7 +98,7 @@ describe('OrderPage', () => {
     expect(text(harness.routeNativeElement)).toContain('ARS 10,000.50 went back to your card.');
   });
 
-  it('tries an unanswered payment again with the order as it was placed', async () => {
+  it('tries an unanswered payment again', async () => {
     const harness = await open(order({ status: 'awaiting_payment', payment: null }));
     const button = harness.routeNativeElement!.querySelector<HTMLButtonElement>('section button')!;
     expect(text(button)).toBe('Try the payment again');
@@ -106,15 +106,7 @@ describe('OrderPage', () => {
     button.click();
     await harness.fixture.whenStable();
 
-    const request = http.expectOne(`${ORDERS_URL}/${ORDER_ID}`);
-    expect(request.request.method).toBe('PUT');
-    expect(request.request.body).toEqual({
-      customer: { name: 'Ada Lovelace', email: 'ada@example.com' },
-      shippingAddress: order().shippingAddress,
-      lines: [{ product: 'amd-ryzen-7-9800x3d', quantity: 2 }],
-      testCard: 'approved',
-    });
-    request.flush(order());
+    http.expectOne({ method: 'POST', url: `${ORDERS_URL}/${ORDER_ID}/payment` }).flush(order());
     await harness.fixture.whenStable();
 
     expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe(
@@ -132,7 +124,7 @@ describe('OrderPage', () => {
     harness.routeNativeElement!.querySelector<HTMLButtonElement>('section button')!.click();
     await harness.fixture.whenStable();
 
-    http.expectOne(`${ORDERS_URL}/${ORDER_ID}`).error(new ProgressEvent('error'));
+    http.expectOne(`${ORDERS_URL}/${ORDER_ID}/payment`).error(new ProgressEvent('error'));
     await harness.fixture.whenStable();
 
     expect(text(harness.routeNativeElement!.querySelector('[role="alert"]'))).toContain(

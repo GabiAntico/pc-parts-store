@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -56,6 +57,19 @@ class OrderController {
         return ResponseEntity.status(placed.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .cacheControl(CacheControl.noStore())
                 .body(OrderResponse.from(placed.order(), language));
+    }
+
+    @PostMapping("/{id}/payment")
+    @Operation(
+            summary = "Asks again for the payment of an order that waits for it",
+            description =
+                    "With the card the order was placed with and the same key, so it never charges twice. An order"
+                            + " that is not awaiting_payment or payment_pending is returned as it is. Unknown ids are 404"
+                            + " order.not_found.")
+    ResponseEntity<OrderResponse> payAgain(@PathVariable UUID id, Language language) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(OrderResponse.from(checkout.payAgain(id), language));
     }
 
     @GetMapping("/{id}")
