@@ -1,4 +1,5 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { inject, Pipe, PipeTransform } from '@angular/core';
+import { Language } from './language/language';
 
 /** Money as the API sends it: minor units (cents) of an ISO 4217 currency, as in the orchestrator. */
 export interface Money {
@@ -6,19 +7,27 @@ export interface Money {
   readonly currency: string;
 }
 
-/** The store sells in Argentina: amounts are written the Argentine way, such as "$ 1.250.000,50". */
-export const STORE_LOCALE = 'es-AR';
+const formats = new Map<string, Intl.NumberFormat>();
 
-/** Formats money in the store's locale. The currency says how many minor units make one unit. */
-export function formatMoney(money: Money, locale = STORE_LOCALE): string {
-  const format = new Intl.NumberFormat(locale, { style: 'currency', currency: money.currency });
-  return format.format(toMajorUnits(money));
+/** Making a format is slow next to using it, and a page writes many amounts each time it is checked. */
+function format(locale: string, currency: string): Intl.NumberFormat {
+  const key = `${locale} ${currency}`;
+  let found = formats.get(key);
+  if (!found) {
+    found = new Intl.NumberFormat(locale, { style: 'currency', currency });
+    formats.set(key, found);
+  }
+  return found;
+}
+
+/** "$ 1.250.000,50" in Argentina, "ARS 1,250,000.50" in English: there "$" alone would be read as dollars. */
+export function formatMoney(money: Money, locale: string): string {
+  return format(locale, money.currency).format(toMajorUnits(money));
 }
 
 /** How many decimals a currency has: 2 for ARS, whose minor unit is the cent. */
 function decimals(currency: string): number {
-  const format = new Intl.NumberFormat(STORE_LOCALE, { style: 'currency', currency });
-  return format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format('en', currency).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
 /** 150050 cents are 1500.5 pesos: for a field where someone types an amount. */
@@ -34,9 +43,12 @@ export function toMinorUnits(amount: number, currency: string): number | undefin
   return Number.isSafeInteger(minor) ? minor : undefined;
 }
 
-@Pipe({ name: 'money' })
+/** Money as the current language writes it. Not pure: the same money is written again when the language changes. */
+@Pipe({ name: 'money', pure: false })
 export class MoneyPipe implements PipeTransform {
+  private readonly language = inject(Language);
+
   transform(money: Money): string {
-    return formatMoney(money);
+    return formatMoney(money, this.language.locale());
   }
 }

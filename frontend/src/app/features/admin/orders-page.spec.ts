@@ -31,14 +31,14 @@ describe('OrdersPage', () => {
     expect(cells(rows[0])).toEqual([
       'PCPS-001042',
       'Partially refunded',
-      '$ 1.799.998,00 $ 10.000,00 refunded',
+      'ARS 1,799,998.00 ARS 10,000.00 refunded',
       'Ada Lovelace',
       '2',
       expect.stringContaining('24 Dec 2026'),
     ]);
     expect(rows[0].querySelector('a')!.getAttribute('href')).toBe(`/admin/orders/${ORDER_ID}`);
     expect(cells(rows[1])[1]).toMatch(/^Payment failed ?Money to release$/);
-    expect(cells(rows[1])[2]).toBe('$ 1.799.998,00');
+    expect(cells(rows[1])[2]).toBe('ARS 1,799,998.00');
     expect(text(harness.routeNativeElement)).toContain('2 orders');
   });
 

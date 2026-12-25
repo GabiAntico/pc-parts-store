@@ -57,7 +57,7 @@ describe('OrderDetailPage', () => {
     expect(text(page().querySelector('h1'))).toBe('PCPS-001042');
     expect(text(page())).toContain('ada@example.com');
     expect(text(page())).toMatch(/Payment ?Authorized ?5b1c7f0e-3f0a-4a53-9a51-1f6d0d1c2b3a/);
-    expect(amounts()).toEqual(['Total: $ 1.799.998,00']);
+    expect(amounts()).toEqual(['Total: ARS 1,799,998.00']);
     const actions = page().querySelector('[aria-labelledby="actions-heading"]')!;
     expect([...actions.querySelectorAll('button')].map(text)).toEqual(['Ship', 'Cancel order']);
     expect(TestBed.inject(Title).getTitle()).toBe('PCPS-001042, back office · PC Parts Store');
@@ -102,9 +102,9 @@ describe('OrderDetailPage', () => {
     await harness.fixture.whenStable();
 
     expect(amounts()).toEqual([
-      'Total: $ 1.799.998,00',
-      'Refunded: $ 11.500,50',
-      'Left to refund: $ 1.788.497,50',
+      'Total: ARS 1,799,998.00',
+      'Refunded: ARS 11,500.50',
+      'Left to refund: ARS 1,788,497.50',
     ]);
   });
 
@@ -118,7 +118,7 @@ describe('OrderDetailPage', () => {
     http.expectNone((each) => each.method === 'PUT');
     expect(page().querySelector('#amount')!.getAttribute('aria-invalid')).toBe('true');
     expect(text(page().querySelector('#amount-help'))).toBe(
-      'Enter an amount from $ 0,01 to $ 1.799.998,00, to the cent.',
+      'Enter an amount from ARS 0.01 to ARS 1,799,998.00, to the cent.',
     );
   });
 

@@ -51,10 +51,10 @@ describe('OrderPage', () => {
       'Thank you: your order is paid',
     );
     expect(page).toContain('Order PCPS-001042');
-    expect(page).toMatch(/2 × \$\s899\.999,00/);
+    expect(page).toMatch(/2 × ARS\s899,999\.00/);
     expect(
       text(harness.routeNativeElement!.querySelector('[data-testid="order-total"]')),
-    ).toContain('1.799.998');
+    ).toContain('1,799,998');
     expect(text(harness.routeNativeElement!.querySelector('address'))).toBe(
       'Ada Lovelace Av. Colón 1234 Piso 3 X5000ABC Córdoba Córdoba',
     );
@@ -95,7 +95,7 @@ describe('OrderPage', () => {
       order({ status: 'partially_refunded', refunded: { amount: 1000050, currency: 'ARS' } }),
     );
 
-    expect(text(harness.routeNativeElement)).toContain('$ 10.000,50 went back to your card.');
+    expect(text(harness.routeNativeElement)).toContain('ARS 10,000.50 went back to your card.');
   });
 
   it('tries an unanswered payment again with the order as it was placed', async () => {

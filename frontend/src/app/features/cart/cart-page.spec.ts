@@ -84,9 +84,9 @@ describe('CartPage', () => {
     const items = [...view.querySelectorAll('ul[aria-label="Products in your cart"] > li')];
     expect(items).toHaveLength(2);
     expect(text(items[0])).toContain('Ryzen 7 9800X3D');
-    expect(text(items[0])).toContain('$ 899.999,00 each');
-    expect(text(items[0])).toContain('$ 1.799.998,00');
-    expect(text(view.querySelector('[data-testid="cart-total"]'))).toBe('$ 1.889.997,00');
+    expect(text(items[0])).toContain('ARS 899,999.00 each');
+    expect(text(items[0])).toContain('ARS 1,799,998.00');
+    expect(text(view.querySelector('[data-testid="cart-total"]'))).toBe('ARS 1,889,997.00');
     expect(text(view.querySelector('aside'))).toContain('3 items');
     expect(text(view.querySelector('aside'))).not.toContain('cannot be bought');
     expect(text(view.querySelector('aside a[href="/checkout"]'))).toBe('Check out');
@@ -165,7 +165,7 @@ describe('CartPage', () => {
     expect(items[1].querySelector('select')).toBeNull();
     expect(text(items[2])).toContain('toaster-3000');
     expect(text(items[2])).toContain('No longer sold: remove it to check out.');
-    expect(text(view.querySelector('[data-testid="cart-total"]'))).toBe('$ 0,00');
+    expect(text(view.querySelector('[data-testid="cart-total"]'))).toBe('ARS 0.00');
     expect(text(view.querySelector('aside [role="status"]'))).toContain(
       'Some products cannot be bought as they are',
     );
@@ -204,7 +204,7 @@ describe('CartPage', () => {
 
     expect(harness.routeNativeElement!.querySelector('[role="alert"]')).toBeNull();
     expect(text(harness.routeNativeElement!.querySelector('[data-testid="cart-total"]'))).toBe(
-      '$ 899.999,00',
+      'ARS 899,999.00',
     );
   });
 

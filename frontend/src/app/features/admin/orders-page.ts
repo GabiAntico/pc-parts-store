@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { DateTimePipe } from '../../shared/date-time';
 import { injectTexts } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { ADMIN_ORDERS_URL, FILTERS, isFilter, OrderList } from './admin-api';
@@ -15,7 +15,7 @@ const pageLink =
 @Component({
   selector: 'app-admin-orders-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MoneyPipe, RouterLink, StatusBadge],
+  imports: [DateTimePipe, MoneyPipe, RouterLink, StatusBadge],
   template: `
     @let text = texts();
     <div class="flex flex-wrap items-end justify-between gap-4">
@@ -103,9 +103,7 @@ const pageLink =
                   <td class="px-4 py-3">{{ item.customerName }}</td>
                   <td class="px-4 py-3 text-right tabular-nums">{{ item.units }}</td>
                   <td class="px-4 py-3 whitespace-nowrap">
-                    <time [attr.datetime]="item.createdAt">{{
-                      item.createdAt | date: 'd MMM y, HH:mm'
-                    }}</time>
+                    <time [attr.datetime]="item.createdAt">{{ item.createdAt | dateTime }}</time>
                   </td>
                 </tr>
               }

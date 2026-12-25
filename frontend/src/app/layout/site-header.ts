@@ -3,13 +3,14 @@ import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/rou
 import { Cart } from '../features/cart/cart';
 import { ThemeToggle } from '../shared/theme/theme-toggle';
 import { injectTexts } from '../shared/language/language';
+import { LanguageSwitch } from '../shared/language/language-switch';
 import { STORE_NAME } from '../shared/store-title-strategy';
 import { LAYOUT_TEXTS } from './layout-texts';
 
 @Component({
   selector: 'app-site-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, ThemeToggle],
+  imports: [LanguageSwitch, RouterLink, RouterLinkActive, ThemeToggle],
   template: `
     <header
       class="sticky top-0 z-10 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90"
@@ -44,7 +45,7 @@ import { LAYOUT_TEXTS } from './layout-texts';
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"
-              class="size-5"
+              class="hidden size-5 sm:block"
               fill="none"
               stroke="currentColor"
               stroke-width="1.8"
@@ -58,7 +59,7 @@ import { LAYOUT_TEXTS } from './layout-texts';
             {{ texts().catalog }}
           </a>
         </nav>
-        <div class="ml-auto flex items-center gap-2">
+        <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
           <a
             routerLink="/cart"
             class="relative rounded-md p-2 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -88,6 +89,7 @@ import { LAYOUT_TEXTS } from './layout-texts';
               >
             }
           </a>
+          <app-language-switch />
           <app-theme-toggle />
         </div>
       </div>

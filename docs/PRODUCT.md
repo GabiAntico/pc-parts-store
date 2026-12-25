@@ -31,7 +31,9 @@ This store sells computer components and takes its payments through the [payment
 
 ## Languages
 
-- **The store speaks English and Spanish** (as written in Argentina). Every text of the catalog and of the test cards is in both; one is never missing (D-029).
+- **The store speaks English and Spanish** (as written in Argentina). Every text of the catalog, the test cards and the pages, back office included, is in both; one is never missing (D-029).
+- **It opens in the browser's language,** or in English when the browser asks for neither. The switch in the header, "ES | EN", changes it on any page without losing what was typed, and the browser remembers it.
+- **Amounts and dates are written as each language does:** "$ 899.999,00" and "ARS 899,999.00".
 - **Not translated:** a product's name, which is its maker's; an order's data, which its customer wrote; and the API's error details, which are for developers. The pages explain errors from their `code`.
 
 ## Money

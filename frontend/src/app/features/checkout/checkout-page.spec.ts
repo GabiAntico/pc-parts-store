@@ -105,7 +105,7 @@ describe('CheckoutPage', () => {
     const harness = await open();
 
     expect(text(element(harness, '[data-testid="checkout-total"]'))).toMatch(
-      /^\$\s1\.799\.998,00$/,
+      /^ARS\s1,799,998\.00$/,
     );
     const cards =
       harness.routeNativeElement!.querySelectorAll<HTMLInputElement>('input[type="radio"]');
