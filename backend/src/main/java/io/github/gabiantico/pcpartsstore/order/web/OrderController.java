@@ -5,6 +5,7 @@ import io.github.gabiantico.pcpartsstore.order.application.CheckoutService;
 import io.github.gabiantico.pcpartsstore.order.application.PlaceOrderCommand;
 import io.github.gabiantico.pcpartsstore.order.domain.Customer;
 import io.github.gabiantico.pcpartsstore.order.domain.ShippingAddress;
+import io.github.gabiantico.pcpartsstore.shared.domain.Language;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -49,18 +50,21 @@ class OrderController {
                     + " payment_pending (the payment is unknown), or awaiting_payment when the orchestrator did not"
                     + " answer, which sending the request again completes. A cart that changed is 409"
                     + " checkout.cart_not_ready.")
-    ResponseEntity<OrderResponse> place(@PathVariable UUID id, @Valid @RequestBody PlaceOrderRequest request) {
+    ResponseEntity<OrderResponse> place(
+            @PathVariable UUID id, @Valid @RequestBody PlaceOrderRequest request, Language language) {
         var placed = checkout.place(request.toCommand(id));
         return ResponseEntity.status(placed.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .cacheControl(CacheControl.noStore())
-                .body(OrderResponse.from(placed.order()));
+                .body(OrderResponse.from(placed.order(), language));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "An order, by the id its browser chose", description = "Unknown ids are 404 order.not_found.")
-    ResponseEntity<OrderResponse> order(@PathVariable UUID id) {
+    ResponseEntity<OrderResponse> order(@PathVariable UUID id, Language language) {
         // The customer's name, email and address: never kept by a cache.
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(OrderResponse.from(checkout.order(id)));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(OrderResponse.from(checkout.order(id), language));
     }
 
     record PlaceOrderRequest(

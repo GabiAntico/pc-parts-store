@@ -1,5 +1,6 @@
 package io.github.gabiantico.pcpartsstore.payment.domain;
 
+import io.github.gabiantico.pcpartsstore.shared.domain.LocalizedText;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -8,35 +9,50 @@ import java.util.Optional;
  * card data, ever (D-011). Each one shows a different path of the payment.
  */
 public enum TestCard {
-    APPROVED("approved", "Approved", "The payment is authorized.", "tok_approved"),
+    APPROVED(
+            "approved",
+            new LocalizedText("Approved", "Aprobada"),
+            new LocalizedText("The payment is authorized.", "El pago se autoriza."),
+            "tok_approved"),
     INSUFFICIENT_FUNDS(
             "insufficient-funds",
-            "Insufficient funds",
-            "The issuer declines it: try another card.",
+            new LocalizedText("Insufficient funds", "Fondos insuficientes"),
+            new LocalizedText(
+                    "The issuer declines it: try another card.", "El banco la rechaza: probá con otra tarjeta."),
             "tok_declined_insufficient_funds"),
-    CARD_BLOCKED("card-blocked", "Card blocked", "The issuer declines it as blocked.", "tok_declined_card_blocked"),
+    CARD_BLOCKED(
+            "card-blocked",
+            new LocalizedText("Card blocked", "Tarjeta bloqueada"),
+            new LocalizedText("The issuer declines it as blocked.", "El banco la rechaza porque está bloqueada."),
+            "tok_declined_card_blocked"),
     PROCESSOR_DOWN(
             "processor-down",
-            "Processor down",
-            "No processor is available, so nothing is charged.",
+            new LocalizedText("Processor down", "Procesador caído"),
+            new LocalizedText(
+                    "No processor is available, so nothing is charged.",
+                    "No hay ningún procesador disponible, así que no se cobra nada."),
             "tok_processor_unavailable"),
     FAILOVER(
             "failover",
-            "Failover",
-            "The first processor is down; the orchestrator tries the next one, which approves.",
+            new LocalizedText("Failover", "Cambio de procesador"),
+            new LocalizedText(
+                    "The first processor is down; the orchestrator tries the next one, which approves.",
+                    "El primer procesador está caído; el orquestador prueba con el siguiente, que aprueba."),
             "tok_alpha_unavailable"),
     TIMEOUT(
             "timeout",
-            "Timeout",
-            "The processor does not answer in time: the payment is unknown until the orchestrator finds out.",
+            new LocalizedText("Timeout", "Sin respuesta"),
+            new LocalizedText(
+                    "The processor does not answer in time: the payment is unknown until the orchestrator finds out.",
+                    "El procesador no contesta a tiempo: el resultado no se conoce hasta que el orquestador lo averigua."),
             "tok_processor_timeout");
 
     private final String id;
-    private final String label;
-    private final String description;
+    private final LocalizedText label;
+    private final LocalizedText description;
     private final String token;
 
-    TestCard(String id, String label, String description, String token) {
+    TestCard(String id, LocalizedText label, LocalizedText description, String token) {
         this.id = id;
         this.label = label;
         this.description = description;
@@ -56,11 +72,11 @@ public enum TestCard {
         return id;
     }
 
-    public String label() {
+    public LocalizedText label() {
         return label;
     }
 
-    public String description() {
+    public LocalizedText description() {
         return description;
     }
 

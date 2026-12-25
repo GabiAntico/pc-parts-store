@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Category;
 import io.github.gabiantico.pcpartsstore.catalog.domain.Product;
 import io.github.gabiantico.pcpartsstore.shared.application.NotFoundException;
+import io.github.gabiantico.pcpartsstore.shared.domain.LocalizedText;
 import io.github.gabiantico.pcpartsstore.shared.domain.Money;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,14 +18,15 @@ import org.junit.jupiter.api.Test;
 
 class CatalogServiceTests {
 
-    private static final Category PROCESSORS = new Category("processors", "Processors");
+    private static final Category PROCESSORS =
+            new Category("processors", new LocalizedText("Processors", "Procesadores"));
     private static final Product RYZEN = new Product(
             UUID.randomUUID(),
             "ryzen",
             PROCESSORS,
             "Ryzen",
             "AMD",
-            "A processor.",
+            new LocalizedText("A processor.", "Un procesador."),
             List.of(),
             new Money(100, "ARS"),
             3);

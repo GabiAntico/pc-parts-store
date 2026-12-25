@@ -84,7 +84,7 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 ## D-008 — English everywhere
 
 - **Status:** Accepted · 2026-12-24
-- **Decision:** code, comments, commits, branches, PRs, issues and documentation are written in English. The store's pages are in English too, like the orchestrator's panel.
+- **Decision:** code, comments, commits, branches, PRs, issues and documentation are written in English. What a person reads in the store is in English and in Spanish since D-029; until then it was in English only, like the orchestrator's panel.
 
 ## D-009 — Public repository, no secrets
 
@@ -398,3 +398,18 @@ Architecture, technology and process decisions, with the reasoning behind them. 
 - **Rejected alternatives:**
   - **`history.back()` in the button:** it returns to the page before, which is not always the catalog, and leaves the store for whoever arrived from another site.
   - **Breadcrumbs on every page:** the cart, the checkout and an order are not inside a category. A product's page keeps its own.
+
+## D-029 — The store in English and Spanish
+
+- **Status:** Accepted · 2026-12-24
+- **Context:** the store sells in Argentina, and the people who look at the project read English or Spanish. Its texts come from two places: the pages, and the API's catalog and test cards.
+- **Decision:**
+  - **The API answers in the first language of `Accept-Language` that the store speaks,** or in English. That is what the header is for, and the addresses stay the same. An endpoint with texts takes a `Language` parameter, resolved in one place that also adds `Vary: Accept-Language`, so a cache never mixes both.
+  - **A text is a `LocalizedText`,** which cannot be built with a language missing. The domain carries both texts and the web layer picks one, so the use cases know nothing about languages.
+  - **The catalog keeps each language in a column** (`name` and `name_es`), both `NOT NULL`: the database itself refuses a product without its Spanish text, and a page of products runs the same three queries.
+  - **Problem details stay in English,** because they are for developers. The pages explain an error from its `code`.
+  - **Technical values keep their decimal point** ("4.7 GHz"), as the makers write them; only words are translated.
+- **Rejected alternatives:**
+  - **A translations table, with a row per text and language:** a new language would need no new columns, but nothing would refuse a missing row, and every list would need another join. Two languages are what the store needs.
+  - **`?lang=es` or addresses under `/es`:** each page would have two addresses, and an order's address, which is its key (D-019), would have to be the same order in both.
+  - **Translating the catalog in the browser:** its texts would live away from the products, and a new product would show in English until the next deploy of the frontend.

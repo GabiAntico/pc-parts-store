@@ -29,6 +29,11 @@ This store sells computer components and takes its payments through the [payment
 - **Browsing:** every product, or one category's, 12 to a page, by brand (then name) or by price. A product card shows its brand, its name, its first three specifications, its price and its stock: "In stock", "Only N left" (3 or fewer) or "Out of stock". A product's page lists every specification.
 - **The way back is always on screen:** the header stays in place with a link to the whole catalog, and every other page starts with "Back to the catalog", which returns to the list as the customer left it: its category, order and page (D-028).
 
+## Languages
+
+- **The store speaks English and Spanish** (as written in Argentina). Every text of the catalog and of the test cards is in both; one is never missing (D-029).
+- **Not translated:** a product's name, which is its maker's; an order's data, which its customer wrote; and the API's error details, which are for developers. The pages explain errors from their `code`.
+
 ## Money
 
 - **Amounts are `long` minor units plus an ISO 4217 currency**, as in the orchestrator: ARS 1,250,000.50 is `125000050` with `ARS`. Never `double`, `float` or `BigDecimal` amounts in the domain.

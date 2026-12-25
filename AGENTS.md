@@ -9,7 +9,7 @@ A small **online store of computer components** that takes its payments through 
 
 ## Golden rules
 
-1. **English everywhere**: code, comments, commits, branches, PRs, docs, and the store's pages (D-008).
+1. **English everywhere** (code, comments, commits, branches, PRs, docs), **except what a person reads in the store**, which is written in English and in Spanish, side by side (D-008, D-029). A new text comes in both.
 2. **Never commit or push directly to `main` or `develop`**. Work on a branch and open a PR (D-003).
 3. **Money is `long` minor units plus an ISO 4217 currency**. Never `double`, `float` or `BigDecimal` amounts in the domain (see `docs/PRODUCT.md`).
 4. **No card data, no secrets** in code, logs, fixtures, issues or PRs. The repository is public (D-009). Test values must not look like real secrets either: GitHub push protection rejects them.

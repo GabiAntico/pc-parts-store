@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
                         version = "v1",
                         description =
                                 "The store's catalog, cart, orders and back office. Payments go through the payment"
-                                        + " orchestrator.",
+                                        + " orchestrator. The texts of the catalog and the test cards come in English or"
+                                        + " Spanish, by Accept-Language.",
                         license = @License(name = "MIT", url = "https://opensource.org/license/mit")))
 class OpenApiConfiguration {}

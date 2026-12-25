@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -126,6 +127,61 @@ class CatalogApiTests {
         assertThat(response.<List<String>>json("$.specs[*].name"))
                 .containsExactly("Cores", "Clock", "Socket", "Cache", "Power");
         assertThat(response.<String>json("$.specs[0].value")).isEqualTo("8 cores / 16 threads");
+    }
+
+    @Test
+    void the_catalog_comes_in_spanish_for_whoever_asks_for_it() {
+        var categories = api.get("/api/v1/categories", "es-AR,es;q=0.9,en;q=0.8");
+        var product = api.get("/api/v1/products/amd-ryzen-7-9800x3d", "es");
+
+        assertThat(categories.<List<String>>json("$[*].name"))
+                .containsExactly(
+                        "Procesadores",
+                        "Placas de video",
+                        "Motherboards",
+                        "Memorias",
+                        "Almacenamiento",
+                        "Fuentes",
+                        "Gabinetes",
+                        "Refrigeración");
+        assertThat(product.<String>json("$.name")).isEqualTo("Ryzen 7 9800X3D");
+        assertThat(product.<String>json("$.category.name")).isEqualTo("Procesadores");
+        assertThat(product.<String>json("$.description")).startsWith("Ocho núcleos Zen 5");
+        assertThat(product.<List<String>>json("$.specs[*].name"))
+                .containsExactly("Núcleos", "Frecuencia", "Socket", "Caché", "Consumo");
+        assertThat(product.<String>json("$.specs[0].value")).isEqualTo("8 núcleos / 16 hilos");
+        assertThat(api.get("/api/v1/products/corsair-rm850e", "es").<String>json("$.specs[0].name"))
+                .isEqualTo("Potencia");
+    }
+
+    @Test
+    void every_product_is_translated() {
+        // The words the English texts are made of: one left in a Spanish text is a translation that was forgotten.
+        var english = Pattern.compile(
+                "\\b(cores|threads|up to|read|write|none|fixed|fully|air cooler|liquid cooler|front|rear|inch|years"
+                        + "|with|for|and|the|of)\\b",
+                Pattern.CASE_INSENSITIVE);
+        List<String> slugs = api.get("/api/v1/products?size=48").json("$.items[*].slug");
+        assertThat(slugs).hasSize(SEEDED_PRODUCTS);
+
+        assertThat(slugs).allSatisfy(slug -> {
+            var product = api.get("/api/v1/products/" + slug, "es");
+            var texts = new ArrayList<String>(product.<List<String>>json("$.specs[*].value"));
+            texts.add(product.json("$.description"));
+            assertThat(texts).noneMatch(text -> english.matcher(text).find());
+        });
+    }
+
+    @Test
+    void the_first_language_the_store_speaks_is_used_and_english_when_there_is_none() {
+        assertThat(api.get("/api/v1/categories", "fr-FR,es;q=0.8,en;q=0.5").<String>json("$[0].name"))
+                .isEqualTo("Procesadores");
+        assertThat(api.get("/api/v1/categories", "en-US,es;q=0.5").<String>json("$[0].name"))
+                .isEqualTo("Processors");
+        assertThat(api.get("/api/v1/categories", "fr").<String>json("$[0].name"))
+                .isEqualTo("Processors");
+        assertThat(api.get("/api/v1/categories").raw().headers().allValues("Vary"))
+                .contains("Accept-Language");
     }
 
     @Test
