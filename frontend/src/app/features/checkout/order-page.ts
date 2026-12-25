@@ -12,9 +12,11 @@ import {
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
+import { injectTexts, Language } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { pageTitle } from '../../shared/store-title-strategy';
 import { Order, ORDERS_URL, OrderStatus, placeOrderRequest } from './order-api';
+import { ORDER_TEXTS } from './order-texts';
 
 /** How the page follows an order that waits for its payment: every few seconds, for up to ten minutes. */
 export interface OrderRefresh {
@@ -38,10 +40,11 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, MoneyPipe],
   template: `
+    @let text = texts();
     @if (order.hasValue()) {
       @let current = order.value();
       <p class="text-sm font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
-        Order {{ current.number }}
+        {{ text.order(current.number) }}
       </p>
 
       <section
@@ -53,19 +56,18 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
         @switch (current.status) {
           @case ('paid') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              Thank you: your order is paid
+              {{ text.paid }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              The money is held on your card, and taken when the order ships.
+              {{ text.paidNote }}
             </p>
           }
           @case ('payment_pending') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              Your payment is being confirmed
+              {{ text.pending }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              The card's processor did not answer in time. Your products are reserved, and you will
-              never be charged twice; this usually takes a minute or two.
+              {{ text.pendingNote }}
             </p>
             <button
               type="button"
@@ -74,16 +76,15 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
               [disabled]="retrying()"
               (click)="retry()"
             >
-              {{ retrying() ? 'Checking…' : 'Check again' }}
+              {{ retrying() ? text.checking : text.checkAgain }}
             </button>
           }
           @case ('awaiting_payment') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              Your order is placed, but not paid yet
+              {{ text.awaiting }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              The payment service did not answer. Your products are reserved; trying again will
-              never charge you twice.
+              {{ text.awaitingNote }}
             </p>
             <button
               type="button"
@@ -92,70 +93,70 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
               [disabled]="retrying()"
               (click)="retry()"
             >
-              {{ retrying() ? 'Trying…' : 'Try the payment again' }}
+              {{ retrying() ? text.paying : text.payAgain }}
             </button>
           }
           @case ('payment_failed') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              The payment did not go through
+              {{ text.failed }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              {{ failureReason() }} Nothing was charged.
+              {{ failureReason() }} {{ text.nothingCharged }}
             </p>
-            <p class="mt-1 text-zinc-700 dark:text-zinc-300">Your cart still has these products.</p>
+            <p class="mt-1 text-zinc-700 dark:text-zinc-300">{{ text.cartStill }}</p>
             <div class="mt-4 flex flex-wrap items-center gap-4">
-              <a routerLink="/checkout" [state]="{ order: current }" [class]="button"
-                >Try another card</a
-              >
-              <a routerLink="/cart" [class]="secondary">Back to your cart</a>
+              <a routerLink="/checkout" [state]="{ order: current }" [class]="button">{{
+                text.anotherCard
+              }}</a>
+              <a routerLink="/cart" [class]="secondary">{{ text.backToCart }}</a>
             </div>
           }
           @case ('shipped') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              Your order shipped
+              {{ text.shipped }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              The money held on your card was taken.
+              {{ text.shippedNote }}
             </p>
           }
           @case ('cancelled') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              This order was cancelled
+              {{ text.cancelled }}
             </h1>
-            <p class="mt-3 text-zinc-700 dark:text-zinc-300">The hold on your card was released.</p>
+            <p class="mt-3 text-zinc-700 dark:text-zinc-300">{{ text.cancelledNote }}</p>
           }
           @case ('partially_refunded') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              Part of this order was refunded
+              {{ text.partlyRefunded }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              {{ current.refunded | money }} went back to your card.
+              {{ text.wentBack(current.refunded | money) }}
             </p>
           }
           @case ('refunded') {
             <h1 id="status-heading" class="text-3xl font-bold tracking-tight">
-              This order was refunded
+              {{ text.refunded }}
             </h1>
             <p class="mt-3 text-zinc-700 dark:text-zinc-300">
-              {{ current.refunded | money }} went back to your card.
+              {{ text.wentBack(current.refunded | money) }}
             </p>
           }
         }
         @if (following()) {
           <p class="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-            This page updates by itself when the payment ends.
+            {{ text.following }}
           </p>
         }
         @if (retryFailed()) {
           <p role="alert" class="mt-3 text-sm font-medium text-red-700 dark:text-red-400">
-            The store could not be reached. Try again in a moment.
+            {{ text.unreachable }}
           </p>
         }
       </section>
 
       <div class="mt-10 grid gap-8 lg:grid-cols-[1fr_20rem]">
         <section aria-labelledby="products-heading">
-          <h2 id="products-heading" class="text-lg font-semibold">Products</h2>
+          <h2 id="products-heading" class="text-lg font-semibold">{{ text.products }}</h2>
           <ul
             class="mt-3 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900"
           >
@@ -181,7 +182,7 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
             }
           </ul>
           <p class="mt-4 flex items-baseline justify-between px-4">
-            <span>Total</span>
+            <span>{{ text.total }}</span>
             <span class="text-2xl font-bold" data-testid="order-total">{{
               current.total | money
             }}</span>
@@ -192,7 +193,7 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
           class="h-fit space-y-6 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"
         >
           <div>
-            <h2 class="font-semibold">Shipping to</h2>
+            <h2 class="font-semibold">{{ text.shippingTo }}</h2>
             <address class="mt-2 text-sm text-zinc-700 not-italic dark:text-zinc-300">
               {{ current.customer.name }}<br />
               {{ current.shippingAddress.line1 }}<br />
@@ -204,14 +205,14 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
             </address>
           </div>
           <div>
-            <h2 class="font-semibold">Contact</h2>
+            <h2 class="font-semibold">{{ text.contact }}</h2>
             <p class="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
               {{ current.customer.email }}
             </p>
           </div>
           @if (current.testCard; as card) {
             <div>
-              <h2 class="font-semibold">Test card</h2>
+              <h2 class="font-semibold">{{ text.testCard }}</h2>
               <p class="mt-2 text-sm text-zinc-700 dark:text-zinc-300">
                 {{ card.label }}
               </p>
@@ -221,24 +222,24 @@ const secondary = 'inline-block font-medium text-brand-700 underline dark:text-b
       </div>
     } @else if (notFound()) {
       <section class="max-w-xl">
-        <h1 class="text-3xl font-bold tracking-tight">Order not found</h1>
+        <h1 class="text-3xl font-bold tracking-tight">{{ text.notFound }}</h1>
         <p class="mt-4 text-zinc-600 dark:text-zinc-400">
-          Check the address: it is the one this browser opened when the order was placed.
+          {{ text.notFoundWhy }}
         </p>
-        <a routerLink="/" [class]="button" class="mt-6">Back to the catalog</a>
+        <a routerLink="/" [class]="button" class="mt-6">{{ text.backToCatalog }}</a>
       </section>
     } @else if (order.error()) {
       <div
         role="alert"
         class="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>The order could not be loaded.</p>
+        <p>{{ text.loadFailed }}</p>
         <button type="button" class="mt-2 font-medium underline" (click)="order.reload()">
-          Try again
+          {{ text.tryAgain }}
         </button>
       </div>
     } @else {
-      <div aria-label="Loading your order" class="space-y-4">
+      <div [attr.aria-label]="text.loading" class="space-y-4">
         <div class="h-8 w-2/3 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
       </div>
@@ -253,13 +254,20 @@ export class OrderPage {
   private readonly title = inject(Title);
   private readonly document = inject(DOCUMENT);
   private readonly refresh = inject(ORDER_REFRESH);
+  private readonly language = inject(Language);
+
+  protected readonly texts = injectTexts(ORDER_TEXTS);
 
   protected readonly button = button;
   protected readonly secondary = secondary;
 
-  protected readonly order = httpResource<Order>(
-    () => `${ORDERS_URL}/${encodeURIComponent(this.id())}`,
-  );
+  private readonly url = computed(() => `${ORDERS_URL}/${encodeURIComponent(this.id())}`);
+
+  /** The name of its test card comes in the store's language, in every request below. */
+  protected readonly order = httpResource<Order>(() => ({
+    url: this.url(),
+    headers: this.language.headers(),
+  }));
 
   /** An id that is not a UUID is 400: no such order either. */
   protected readonly notFound = computed(() => {
@@ -285,20 +293,21 @@ export class OrderPage {
 
   protected readonly failureReason = computed(() => {
     const payment = this.order.hasValue() ? this.order.value().payment : null;
+    const text = this.texts().failures;
     if (payment?.status === 'declined') {
       switch (payment.reason) {
         case 'insufficient_funds':
-          return 'The card was declined: not enough funds.';
+          return text.insufficientFunds;
         case 'card_blocked':
-          return 'The card was declined: it is blocked.';
+          return text.cardBlocked;
         default:
-          return 'The card was declined.';
+          return text.declined;
       }
     }
     if (payment?.status === 'failed') {
-      return 'No payment processor was available to take it.';
+      return text.noProcessor;
     }
-    return 'The payment service could not process it.';
+    return text.other;
   });
 
   constructor() {
@@ -312,12 +321,11 @@ export class OrderPage {
       onCleanup(() => clearTimeout(timer));
     });
     effect(() => {
+      const text = this.texts();
       if (this.order.hasValue()) {
-        this.title.setTitle(pageTitle(`Order ${this.order.value().number}`));
-      } else if (this.notFound()) {
-        this.title.setTitle(pageTitle('Order not found'));
+        this.title.setTitle(pageTitle(text.order(this.order.value().number)));
       } else {
-        this.title.setTitle(pageTitle('Your order'));
+        this.title.setTitle(pageTitle(this.notFound() ? text.notFound : text.yourOrder));
       }
     });
   }
@@ -330,7 +338,7 @@ export class OrderPage {
       return;
     }
     const generation = this.generation;
-    this.http.get<Order>(`${ORDERS_URL}/${encodeURIComponent(this.id())}`).subscribe({
+    this.http.get<Order>(this.url(), { headers: this.language.headers() }).subscribe({
       next: (order) => {
         if (generation === this.generation) {
           this.order.set(order);
@@ -355,7 +363,7 @@ export class OrderPage {
     this.retrying.set(true);
     this.retryFailed.set(false);
     this.checks.set(0);
-    this.http.put<Order>(`${ORDERS_URL}/${current.id}`, request).subscribe({
+    this.http.put<Order>(this.url(), request, { headers: this.language.headers() }).subscribe({
       next: (order) => {
         this.order.set(order);
         this.retrying.set(false);

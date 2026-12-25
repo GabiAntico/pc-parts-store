@@ -5,6 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { Language } from '../../shared/language/language';
 import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { Cart } from '../cart/cart';
 import { QUOTE_URL } from '../cart/cart-api';
@@ -262,5 +263,32 @@ describe('CheckoutPage', () => {
     expect(element<HTMLInputElement>(harness, '#line2').value).toBe('Piso 3');
     expect(element<HTMLSelectElement>(harness, '#province').value).toBe('Córdoba');
     expect(element<HTMLInputElement>(harness, '#postalCode').value).toBe('X5000ABC');
+  });
+
+  it('changes to Spanish without losing what was typed', async () => {
+    const harness = await open();
+    fill(harness);
+    type(harness, 'email', 'ada');
+    element<HTMLButtonElement>(harness, 'button[type="submit"]').click();
+
+    TestBed.inject(Language).current.set('es');
+    TestBed.tick();
+    http.expectNone(QUOTE_URL);
+    const cards = http.expectOne(TEST_CARDS_URL);
+    expect(cards.request.headers.get('Accept-Language')).toBe('es');
+    cards.flush([{ id: 'approved', label: 'Aprobada', description: 'El pago se autoriza.' }]);
+    await harness.fixture.whenStable();
+
+    expect(text(element(harness, 'h1'))).toBe('Finalizar compra');
+    expect(text(element(harness, 'label[for="name"]'))).toBe('Nombre y apellido');
+    expect(element<HTMLInputElement>(harness, '#name').value).toBe(' Ada Lovelace ');
+    expect(element<HTMLSelectElement>(harness, '#province').value).toBe('Córdoba');
+    expect(text(element(harness, '#email-error'))).toBe(
+      'Escribí una dirección de email, como ada@example.com.',
+    );
+    expect(text(element(harness, 'label:has(input[value="approved"])'))).toContain('Aprobada');
+    expect(element<HTMLInputElement>(harness, 'input[value="approved"]').checked).toBe(true);
+    expect(text(element(harness, 'button[type="submit"]'))).toBe('Hacer el pedido');
+    expect(TestBed.inject(Title).getTitle()).toBe('Finalizar compra · PC Parts Store');
   });
 });
