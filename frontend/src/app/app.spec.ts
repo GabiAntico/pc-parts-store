@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
-import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
+import { provideRouter, Router, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
@@ -30,6 +30,35 @@ describe('App', () => {
     expect(page.querySelector('a[href="#main"]')?.textContent).toContain('Skip to content');
     expect(page.querySelector('main#main')).not.toBeNull();
     expect(page.querySelector('footer')?.textContent).toContain('test mode');
+  });
+
+  it('skips to the content without leaving the page', async () => {
+    const fixture = TestBed.createComponent(App);
+    document.body.append(fixture.nativeElement);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    page.querySelector('a[href="#main"]')!.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(page.querySelector('main'));
+  });
+
+  it('has the catalog in the header, marked as the current page whatever its list', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.autoDetectChanges();
+    const link = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('header nav a[href="/"]')!;
+
+    await TestBed.inject(Router).navigateByUrl('/?category=memory&page=2');
+    TestBed.tick();
+    expect(link().textContent).toContain('Catalog');
+    expect(link().getAttribute('aria-current')).toBe('page');
+
+    await TestBed.inject(Router).navigateByUrl('/cart');
+    TestBed.tick();
+    expect(link().getAttribute('aria-current')).toBeNull();
   });
 
   it('links to the cart and says how many items it holds', async () => {
