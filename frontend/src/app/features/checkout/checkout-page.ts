@@ -20,9 +20,11 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { injectTexts, Language } from '../../shared/language/language';
 import { MoneyPipe } from '../../shared/money';
 import { Cart } from '../cart/cart';
 import { CartQuote, QUOTE_URL, QuoteRequest } from '../cart/cart-api';
+import { CHECKOUT_TEXTS } from './checkout-texts';
 import {
   CART_NOT_READY,
   Order,
@@ -48,15 +50,16 @@ const field =
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, MoneyPipe],
   template: `
-    <h1 class="text-3xl font-bold tracking-tight">Checkout</h1>
+    @let text = texts();
+    <h1 class="text-3xl font-bold tracking-tight">{{ text.title }}</h1>
 
     @if (cart.lines().length === 0) {
       <section class="mt-6 max-w-xl">
-        <p class="text-zinc-600 dark:text-zinc-400">Your cart is empty.</p>
+        <p class="text-zinc-600 dark:text-zinc-400">{{ text.empty }}</p>
         <a
           routerLink="/"
           class="mt-6 inline-block rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
-          >Browse the catalog</a
+          >{{ text.browse }}</a
         >
       </section>
     } @else if (quote.error()) {
@@ -64,21 +67,21 @@ const field =
         role="alert"
         class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
       >
-        <p>Your cart's prices could not be loaded.</p>
+        <p>{{ text.pricesFailed }}</p>
         <button type="button" class="mt-2 font-medium underline" (click)="quote.reload()">
-          Try again
+          {{ text.tryAgain }}
         </button>
       </div>
     } @else if (shown(); as current) {
       @if (!current.ready) {
         <section class="mt-6 max-w-xl" role="status">
           <p class="font-medium text-amber-700 dark:text-amber-400">
-            Some products in your cart cannot be bought as they are.
+            {{ text.notReady }}
           </p>
           <a
             routerLink="/cart"
             class="mt-6 inline-block rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700"
-            >Review your cart</a
+            >{{ text.reviewCart }}</a
           >
         </section>
       } @else {
@@ -90,9 +93,9 @@ const field =
         >
           <div class="space-y-8">
             <fieldset class="space-y-4">
-              <legend class="text-lg font-semibold">Contact</legend>
+              <legend class="text-lg font-semibold">{{ text.contact }}</legend>
               <div>
-                <label for="name" class="font-medium">Full name</label>
+                <label for="name" class="font-medium">{{ text.name }}</label>
                 <input
                   id="name"
                   formControlName="name"
@@ -103,12 +106,12 @@ const field =
                 />
                 @if (invalid('name')) {
                   <p id="name-error" class="mt-1 text-sm text-red-700 dark:text-red-400">
-                    Enter your name.
+                    {{ text.nameError }}
                   </p>
                 }
               </div>
               <div>
-                <label for="email" class="font-medium">Email</label>
+                <label for="email" class="font-medium">{{ text.email }}</label>
                 <input
                   id="email"
                   type="email"
@@ -120,16 +123,16 @@ const field =
                 />
                 @if (invalid('email')) {
                   <p id="email-error" class="mt-1 text-sm text-red-700 dark:text-red-400">
-                    Enter an email address, such as ada&#64;example.com.
+                    {{ text.emailError }}
                   </p>
                 }
               </div>
             </fieldset>
 
             <fieldset class="space-y-4">
-              <legend class="text-lg font-semibold">Shipping address, in Argentina</legend>
+              <legend class="text-lg font-semibold">{{ text.address }}</legend>
               <div>
-                <label for="line1" class="font-medium">Street and number</label>
+                <label for="line1" class="font-medium">{{ text.line1 }}</label>
                 <input
                   id="line1"
                   formControlName="line1"
@@ -140,14 +143,16 @@ const field =
                 />
                 @if (invalid('line1')) {
                   <p id="line1-error" class="mt-1 text-sm text-red-700 dark:text-red-400">
-                    Enter the street and number.
+                    {{ text.line1Error }}
                   </p>
                 }
               </div>
               <div>
                 <label for="line2" class="font-medium">
-                  Floor, apartment
-                  <span class="font-normal text-zinc-600 dark:text-zinc-400">(optional)</span>
+                  {{ text.line2 }}
+                  <span class="font-normal text-zinc-600 dark:text-zinc-400">{{
+                    text.optional
+                  }}</span>
                 </label>
                 <input
                   id="line2"
@@ -158,7 +163,7 @@ const field =
               </div>
               <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label for="city" class="font-medium">City</label>
+                  <label for="city" class="font-medium">{{ text.city }}</label>
                   <input
                     id="city"
                     formControlName="city"
@@ -169,12 +174,12 @@ const field =
                   />
                   @if (invalid('city')) {
                     <p id="city-error" class="mt-1 text-sm text-red-700 dark:text-red-400">
-                      Enter the city.
+                      {{ text.cityError }}
                     </p>
                   }
                 </div>
                 <div>
-                  <label for="province" class="font-medium">Province</label>
+                  <label for="province" class="font-medium">{{ text.province }}</label>
                   <select
                     id="province"
                     formControlName="province"
@@ -183,20 +188,20 @@ const field =
                     [attr.aria-invalid]="invalid('province')"
                     [attr.aria-describedby]="invalid('province') ? 'province-error' : null"
                   >
-                    <option value="" disabled>Choose one</option>
+                    <option value="" disabled>{{ text.chooseOne }}</option>
                     @for (province of provinces; track province) {
                       <option [value]="province">{{ province }}</option>
                     }
                   </select>
                   @if (invalid('province')) {
                     <p id="province-error" class="mt-1 text-sm text-red-700 dark:text-red-400">
-                      Choose the province.
+                      {{ text.provinceError }}
                     </p>
                   }
                 </div>
               </div>
               <div class="sm:w-1/2">
-                <label for="postalCode" class="font-medium">Postal code</label>
+                <label for="postalCode" class="font-medium">{{ text.postalCode }}</label>
                 <input
                   id="postalCode"
                   formControlName="postalCode"
@@ -214,15 +219,15 @@ const field =
                       : 'text-zinc-600 dark:text-zinc-400'
                   "
                 >
-                  Four digits, such as 5000, or the full code, such as X5000ABC.
+                  {{ text.postalCodeHint }}
                 </p>
               </div>
             </fieldset>
 
             <fieldset>
-              <legend class="text-lg font-semibold">Test card</legend>
+              <legend class="text-lg font-semibold">{{ text.testCard }}</legend>
               <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                This store is a demo: choose how the payment should go. No real card is charged.
+                {{ text.testCardNote }}
               </p>
               @if (cards.hasValue()) {
                 <div class="mt-4 space-y-2">
@@ -248,14 +253,14 @@ const field =
                 </div>
               } @else if (cards.error()) {
                 <div role="alert" class="mt-4 text-red-800 dark:text-red-200">
-                  <p>The test cards could not be loaded.</p>
+                  <p>{{ text.cardsFailed }}</p>
                   <button type="button" class="mt-2 font-medium underline" (click)="cards.reload()">
-                    Try again
+                    {{ text.tryAgain }}
                   </button>
                 </div>
               } @else {
                 <div
-                  aria-label="Loading the test cards"
+                  [attr.aria-label]="text.loadingCards"
                   class="mt-4 h-40 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"
                 ></div>
               }
@@ -267,11 +272,11 @@ const field =
             class="h-fit rounded-lg border border-zinc-200 bg-white p-6 lg:sticky lg:top-22 dark:border-zinc-800 dark:bg-zinc-900"
           >
             <div class="flex items-baseline justify-between gap-4">
-              <h2 id="summary-heading" class="text-lg font-semibold">Your order</h2>
+              <h2 id="summary-heading" class="text-lg font-semibold">{{ text.yourOrder }}</h2>
               <a
                 routerLink="/cart"
                 class="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400"
-                >Edit cart</a
+                >{{ text.editCart }}</a
               >
             </div>
             <ul class="mt-4 space-y-2 text-sm" [class.opacity-60]="quote.isLoading()">
@@ -287,13 +292,13 @@ const field =
             <p
               class="mt-4 flex items-baseline justify-between border-t border-zinc-200 pt-4 dark:border-zinc-800"
             >
-              <span>Total</span>
+              <span>{{ text.total }}</span>
               <span class="text-2xl font-bold" data-testid="checkout-total">{{
                 current.total | money
               }}</span>
             </p>
             <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              Argentine pesos, taxes included
+              {{ text.priceNote }}
             </p>
 
             <div #failureMessage tabindex="-1" class="outline-none">
@@ -304,31 +309,27 @@ const field =
                 >
                   @switch (reason) {
                     @case ('cart_changed') {
-                      <p>Something in your cart changed since you opened this page.</p>
-                      <a routerLink="/cart" class="mt-1 inline-block font-medium underline"
-                        >Review your cart</a
-                      >
+                      <p>{{ text.cartChanged }}</p>
+                      <a routerLink="/cart" class="mt-1 inline-block font-medium underline">{{
+                        text.reviewCart
+                      }}</a>
                     }
                     @case ('already_placed') {
-                      <p>This order was already placed.</p>
+                      <p>{{ text.alreadyPlaced }}</p>
                       <a
                         [routerLink]="['/orders', orderId]"
                         class="mt-1 inline-block font-medium underline"
-                        >See your order</a
+                        >{{ text.seeOrder }}</a
                       >
                     }
                     @case ('payments_unavailable') {
-                      <p>
-                        Payments are not available right now. Nothing was charged; try again later.
-                      </p>
+                      <p>{{ text.paymentsUnavailable }}</p>
                     }
                     @case ('rejected') {
-                      <p>Check the details above and try again.</p>
+                      <p>{{ text.rejected }}</p>
                     }
                     @case ('unreachable') {
-                      <p>
-                        The store could not be reached. Try again: you will not be charged twice.
-                      </p>
+                      <p>{{ text.unreachable }}</p>
                     }
                   }
                 </div>
@@ -340,13 +341,13 @@ const field =
               class="mt-6 w-full rounded-md bg-brand-600 px-4 py-2.5 font-medium text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               [disabled]="placing() || !cards.hasValue()"
             >
-              {{ placing() ? 'Placing your order…' : 'Place order' }}
+              {{ placing() ? text.placing : text.place }}
             </button>
           </aside>
         </form>
       }
     } @else {
-      <div aria-label="Loading your cart" class="mt-6 space-y-4">
+      <div [attr.aria-label]="text.loadingCart" class="mt-6 space-y-4">
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
         <div class="h-24 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800"></div>
       </div>
@@ -359,6 +360,9 @@ export class CheckoutPage {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
+  private readonly language = inject(Language);
+
+  protected readonly texts = injectTexts(CHECKOUT_TEXTS);
 
   /**
    * Chosen when the page opens, never by the backend: sending the order again (a retry, a double click) is the
@@ -385,7 +389,9 @@ export class CheckoutPage {
   });
 
   protected readonly cards = httpResource<TestCard[]>(() =>
-    this.cart.lines().length > 0 ? TEST_CARDS_URL : undefined,
+    this.cart.lines().length > 0
+      ? { url: TEST_CARDS_URL, headers: this.language.headers() }
+      : undefined,
   );
 
   protected readonly form = new FormGroup({

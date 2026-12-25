@@ -5,6 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { provideRouter, TitleStrategy, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { Language } from '../../shared/language/language';
 import { StoreTitleStrategy } from '../../shared/store-title-strategy';
 import { ORDERS_URL } from './order-api';
 import { ORDER_ID, order } from './order-testing';
@@ -206,5 +207,40 @@ describe('OrderPage', () => {
 
     expect(text(harness.routeNativeElement!.querySelector('h1'))).toBe('Order not found');
     expect(TestBed.inject(Title).getTitle()).toBe('Order not found · PC Parts Store');
+  });
+
+  it('shows the order in Spanish, with its card, and asks for it so again', async () => {
+    refresh.everyMs = 10;
+    TestBed.inject(Language).current.set('es');
+    const harness = await RouterTestingHarness.create(`/orders/${ORDER_ID}`);
+    TestBed.tick();
+    const waiting = order({
+      status: 'payment_pending',
+      testCard: { id: 'timeout', label: 'Sin respuesta' },
+      payment: { status: 'unknown', reason: null },
+    });
+    const first = http.expectOne(`${ORDERS_URL}/${ORDER_ID}`);
+    expect(first.request.headers.get('Accept-Language')).toBe('es');
+    first.flush(waiting);
+    await harness.fixture.whenStable();
+    const view = harness.routeNativeElement!;
+    expect(text(view.querySelector('h1'))).toBe('Estamos confirmando tu pago');
+    expect(text(view.querySelector('section button'))).toBe('Consultar de nuevo');
+    expect(text(view.querySelector('aside'))).toContain('Tarjeta de prueba Sin respuesta');
+    expect(TestBed.inject(Title).getTitle()).toBe('Pedido PCPS-001042 · PC Parts Store');
+
+    const check = await vi.waitFor(() => http.expectOne(`${ORDERS_URL}/${ORDER_ID}`));
+    expect(check.request.headers.get('Accept-Language')).toBe('es');
+    check.flush(
+      order({
+        status: 'payment_failed',
+        payment: { status: 'declined', reason: 'insufficient_funds' },
+      }),
+    );
+    await harness.fixture.whenStable();
+
+    expect(text(view)).toContain(
+      'La tarjeta fue rechazada: no tiene fondos suficientes. No se cobró nada.',
+    );
   });
 });
