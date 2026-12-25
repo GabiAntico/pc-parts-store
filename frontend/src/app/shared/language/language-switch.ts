@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { Language, LANGUAGES, LanguageCode } from './language';
+import { defineTexts, injectTexts, Language, LANGUAGES, LanguageCode } from './language';
+
+const TEXTS = defineTexts({ en: { language: 'Language' }, es: { language: 'Idioma' } });
 
 /** Each language by its own name, whatever the current one: that is the name its readers look for. */
 const NAMES: Readonly<Record<LanguageCode, string>> = { en: 'English', es: 'Español' };
@@ -11,7 +13,7 @@ const NAMES: Readonly<Record<LanguageCode, string>> = { en: 'English', es: 'Espa
   template: `
     <div
       role="group"
-      [attr.aria-label]="language.current() === 'es' ? 'Idioma' : 'Language'"
+      [attr.aria-label]="texts().language"
       class="flex rounded-md border border-zinc-300 p-0.5 text-xs font-semibold dark:border-zinc-700"
     >
       @for (code of languages; track code) {
@@ -37,6 +39,7 @@ const NAMES: Readonly<Record<LanguageCode, string>> = { en: 'English', es: 'Espa
 })
 export class LanguageSwitch {
   protected readonly language = inject(Language);
+  protected readonly texts = injectTexts(TEXTS);
   protected readonly languages = LANGUAGES;
   protected readonly names = NAMES;
 }
